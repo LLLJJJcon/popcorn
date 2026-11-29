@@ -29,7 +29,22 @@ function ensurePopcornAuthReady() {
 
 async function getPopcornAccessToken() {
   await ensurePopcornAuthReady();
-  return popcornAuthClient.getAccessToken();
+  try {
+    return await popcornAuthClient.getAccessToken();
+  } catch (error) {
+    // The auth owner classifies failures before crossing the worker boundary.
+    const copy = {
+      AUTH_REQUIRED: "Sign in to Popcorn in extension settings.",
+      SESSION_EXPIRED: "Your session expired. Sign in again.",
+      AUTH_SERVICE_UNAVAILABLE: "Popcorn authentication is temporarily unavailable. Retry shortly.",
+      AUTH_RESPONSE_INVALID: "Popcorn authentication returned an unexpected response. Retry shortly.",
+    };
+    if (Object.hasOwn(copy, error?.code)) {
+      error.message = copy[error.code];
+      error.retryable = ["AUTH_SERVICE_UNAVAILABLE", "AUTH_RESPONSE_INVALID"].includes(error.code);
+    }
+    throw error;
+  }
 }
 
 function isTrustedExtensionPageSender(sender, page) {
@@ -93,9 +108,26 @@ async function apiFetch(path, options = {}) {
     throw error;
   }
   const body = await response.json().catch(() => null);
-  if (!body || body.ok !== true) {
+  if (!body || (body.ok !== true && typeof body.error?.message !== "string")) {
+    // HTML/empty responses occur before the JSON API (wrong route, stale server
+    // or an unhandled server error). Never forward response text or HTML.
+    const error = new Error(response.status === 401
+      ? "Your session expired. Sign in again."
+      : "Unexpected Popcorn API response. Update or restart Popcorn and reload the extension.");
+    error.code = response.status === 401 ? "SESSION_EXPIRED"
+      : response.status === 404 ? "API_ROUTE_UNAVAILABLE" : "API_RESPONSE_INVALID";
+    error.httpStatus = response.status;
+    error.retryable = response.status >= 500;
+    throw error;
+  }
+  if (body.ok !== true) {
     const error = new Error(body?.error?.message || "Popcorn request failed.");
-    error.code = body?.error?.code || "INTERNAL_ERROR";
+    // A token was present: an auth rejection means this extension session is
+    // no longer accepted, even when its local expiry timestamp is in the future.
+    error.code = response.status === 401 && body?.error?.code === "AUTH_REQUIRED"
+      ? "SESSION_EXPIRED"
+      : body?.error?.code || "INTERNAL_ERROR";
+    if (error.code === "SESSION_EXPIRED") error.message = "Your session expired. Sign in again.";
     error.retryable = !!body?.error?.retryable;
     throw error;
   }
@@ -171,6 +203,19 @@ function normalizeTranscriptResult(data) {
 }
 
 function publicTranscriptFailure(error) {
+  const recoveryCopy = {
+    AUTH_REQUIRED: "Sign in to Popcorn in extension settings to load subtitles.",
+    SESSION_EXPIRED: "Your extension session expired. Sign in again to load subtitles.",
+    AUTH_SERVICE_UNAVAILABLE: "Popcorn authentication is temporarily unavailable. Retry shortly.",
+    AUTH_RESPONSE_INVALID: "Popcorn authentication returned an unexpected response. Retry shortly.",
+    API_ROUTE_UNAVAILABLE: "The transcript endpoint is unavailable. Update or restart Popcorn and reload the extension.",
+    API_RESPONSE_INVALID: "Popcorn returned an unexpected response. Restart Popcorn and reload the extension.",
+    PROVIDER_RATE_LIMITED: "The subtitle service is busy. Wait a moment and try again.",
+    PROVIDER_UNAVAILABLE: "The subtitle service is temporarily unavailable. Try again shortly.",
+  };
+  if (Object.hasOwn(recoveryCopy, error?.code)) {
+    return { success: false, code: error.code, error: recoveryCopy[error.code] };
+  }
   if (error?.code === "NATIVE_CHINESE_TRANSCRIPT_REQUIRED") {
     return {
       success: false,
@@ -298,17 +343,81 @@ async function getSavedLibrary() {
   try {
     result = await apiFetch("/api/v1/extension/saved", { method: "GET" });
   } catch (error) {
-    if (!error.code && /session (?:refresh failed|was invalidated)/i.test(error.message || "")) {
-      error.message = "Your session expired. Sign in again.";
-      error.code = "SESSION_EXPIRED";
-      error.retryable = false;
-    }
     throw error;
   }
   if (!Array.isArray(result.data)) {
     throw new Error("Popcorn returned an invalid Saved library.");
   }
   return { success: true, summaries: result.data };
+}
+
+const SAVED_MARKER_VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+
+function emptySavedMarkers(videoId) {
+  return { youtubeVideoId: videoId, segmentIds: [], rowStartSeconds: [], capturedSeconds: [] };
+}
+
+function addQueuedMarkers(markers, inputs) {
+  const segmentIds = new Set(markers.segmentIds);
+  const rowStartSeconds = new Set(markers.rowStartSeconds);
+  const capturedSeconds = new Set(markers.capturedSeconds);
+  for (const input of inputs) {
+    if (input?.kind === "subtitle_row") {
+      if (typeof input.segmentId === "string" && input.segmentId) segmentIds.add(input.segmentId);
+      if (Number.isFinite(input.startSeconds)) rowStartSeconds.add(input.startSeconds);
+    } else if (input?.kind === "player_moment" && Number.isFinite(input.capturedSecond)) {
+      capturedSeconds.add(Math.floor(input.capturedSecond));
+    }
+  }
+  return {
+    youtubeVideoId: markers.youtubeVideoId,
+    segmentIds: [...segmentIds],
+    rowStartSeconds: [...rowStartSeconds],
+    capturedSeconds: [...capturedSeconds],
+  };
+}
+
+/**
+ * Saved labels for one video's transcript rows: what Popcorn already holds,
+ * plus saves still waiting in this browser's queue. Either source alone is
+ * enough, so a signed-out or offline panel still shows queued saves.
+ */
+async function getSavedMarkers(videoId) {
+  if (!SAVED_MARKER_VIDEO_ID.test(videoId || "")) {
+    throw new Error("Invalid YouTube video ID.");
+  }
+  let markers = emptySavedMarkers(videoId);
+  let serverAvailable = false;
+  try {
+    await ensurePopcornAuthReady();
+    const session = await popcornAuthClient.getSession();
+    if (session?.user?.id) {
+      const result = await apiFetch(
+        `/api/v1/extension/saved/markers?videoId=${encodeURIComponent(videoId)}`,
+        { method: "GET" },
+      );
+      const data = result?.data;
+      if (
+        data?.youtubeVideoId === videoId &&
+        Array.isArray(data.segmentIds) &&
+        Array.isArray(data.rowStartSeconds) &&
+        Array.isArray(data.capturedSeconds)
+      ) {
+        markers = {
+          youtubeVideoId: videoId,
+          segmentIds: data.segmentIds.filter((id) => typeof id === "string" && id),
+          rowStartSeconds: data.rowStartSeconds.filter(Number.isFinite),
+          capturedSeconds: data.capturedSeconds.filter(Number.isInteger),
+        };
+        serverAvailable = true;
+      }
+    }
+  } catch (_error) {
+    // Fall back to queued saves only.
+  }
+  const queue = getPopcornSyncQueue();
+  const queued = queue ? await queue.pendingInputsForVideo(videoId).catch(() => []) : [];
+  return { success: true, serverAvailable, markers: addQueuedMarkers(markers, queued) };
 }
 
 function isSavedSourceId(value) {
@@ -349,6 +458,7 @@ function respondFrom(promise, sendResponse) {
     success: false,
     error: error.message || "Popcorn request failed.",
     code: error.code,
+    ...(Number.isInteger(error.httpStatus) ? { httpStatus: error.httpStatus } : {}),
     retryable: !!error.retryable,
   }));
   return true;
@@ -485,6 +595,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return respondFrom(getSavedLibrary(), sendResponse);
   }
 
+  if (message?.action === "getSavedMarkers") {
+    if (!isTrustedSidePanelSender(sender)) {
+      sendResponse({ success: false, error: "forbidden" });
+      return false;
+    }
+    return respondFrom(getSavedMarkers(message.videoId), sendResponse);
+  }
+
   if (message?.action === "openPopcorn") {
     if (!isTrustedSidePanelSender(sender)) {
       sendResponse({ success: false, error: "forbidden" });
@@ -538,6 +656,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message?.action === "openOptions" && isTrustedSidePanelSender(sender)) {
+    if (message.separateWindow === true) {
+      // Reconnect without replacing the YouTube tab that owns the open panel.
+      return respondFrom(chrome.windows.create({
+        url: chrome.runtime.getURL("options.html"),
+        type: "normal",
+      }).then(() => ({ success: true })), sendResponse);
+    }
     chrome.runtime.openOptionsPage();
     sendResponse({ success: true });
     return false;

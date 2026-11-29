@@ -1,207 +1,268 @@
 # Popcorn
 
-[English](README.md) · **简体中文**
-
 **把 YouTube 中看懂的中文表达，变成自己能够使用的表达。**
 
-Popcorn 面向以英语为辅助语言的中级中文学习者，由 **Chrome 扩展 + Web 学习工作台**组成。在视频中理解和保存真实语料，在 Saved 标注想学的表达、生成学习卡，再通过新情境作答、AI 反馈和间隔复习，留下自己的使用记录。
+面向以英语为母语的中级中文学习者，通过 **Chrome 扩展 + Web 学习工作台**，保存感兴趣的视频表达，理解用法，再在新情境中练习使用。
 
-采用个人本地自托管方式运行，支持配置自己的 OpenAI-compatible 模型服务。
+个人项目 · 产品设计与 AI 辅助开发 · 本地自托管
 
-[学习流程](#学习流程) · [功能与界面](#功能与界面) · [技术选型](#技术选型) · [本地运行](#本地运行) · [验证与边界](#验证与边界)
+[English](README.md) · **简体中文**
 
-## 为什么做 Popcorn
+[用户链路](#一个表达如何走完整条链路) · [AI 能力设计](#ai-能力设计) · [关键产品决策](#关键产品决策) · [技术架构](#技术架构) · [本地运行](#本地运行)
 
-**看懂一次，不代表下次能说出来。** 字幕和翻译能帮助理解，却不能替学习者完成表达选择、主动输出和之后的复用。Popcorn 把这些步骤连接起来：每个表达保留原始语境，每次作答留下反馈，学习进展由独立使用的证据推动。
+[![新版 Home：紧凑双语漫画、今日练习与学习证据](docs/assets/readme/home-current.png)](docs/assets/readme/home-current.png)
 
-## 学习流程
+*桌面 Web · 橙、天蓝、柠檬黄。以下记录使用隔离的视觉示例数据。*
+
+## 用户问题与切入点
+
+中级学习者已经能进行基本沟通、阅读和听懂熟悉的中文内容。接下来的困难是：**即使在视频里看懂了地道说法，自己表达时仍容易依赖正式、复杂的句子。**
+
+| 朋友聊天时的推荐 | 更日常的说法 |
+| --- | --- |
+| 我认为他是一个可以信任的人。 | 他挺靠谱的。 |
+
+两句都能表达信任；这里的区别是特定场合下的表达选择。
+
+**为什么选择 YouTube？** 对本来就观看中文视频的学习者，兴趣与语境已经存在。Popcorn 让用户轻量保存、继续观看，稍后再决定何时学习，重点连接**自主选择的内容、自己的新情境回答与后续复用**。
+
+## 一个表达如何走完整条链路
+
+*示例用户故事：学习者看到“挺靠谱”，希望以后自己也能用。*
 
 ```mermaid
-flowchart TD
-    A[YouTube：字幕、翻译、概览与选段解释] --> B[保存视频、字幕行或片段]
-    B --> C[Saved：标注表达并 Analyze]
-    C --> D[学习卡：含义、用法、对比、例句、意图与场合]
-    D --> E[首次练习：在新情境中自己作答]
-    E --> F{本轮首次作答是否独立通过？}
-    F -->|是| G[进入 Vault · tried]
-    F -->|未通过或看过例句| H[保留本轮回答与反馈]
-    H --> M[同题修改：练习，不入库]
-    M --> N[换新情境，开启新轮次]
-    H --> N
-    N --> E
-    H --> I[24 小时后进入 Second tries]
-    I --> N
-    G --> J[到期 Reviews：近迁移与远迁移]
-    J --> K[独立复用证据：tried → reused → owned]
-    K --> J
-    L[Home / 今日学习会话] -. 汇总 Reviews、Second tries、New .-> E
-    L -. 按队列连续练习 .-> J
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"system-ui, sans-serif","primaryColor":"#E8F5FF","primaryTextColor":"#27313F","primaryBorderColor":"#9CCFF3","lineColor":"#8299AD","secondaryColor":"#FFF0E4","tertiaryColor":"#FFF7CF"}}}%%
+flowchart LR
+    A["观看并保存"] --> B["确认想学的表达"]
+    B --> C["理解表达用法"]
+    C --> D["在新情境中作答"]
+    D --> E["之后回来复习"]
+    classDef action fill:#FF803D,stroke:#EB6F29,color:#362618,stroke-width:2px
+    classDef learn fill:#E8F5FF,stroke:#8DC9F2,color:#27313F,stroke-width:1.5px
+    classDef evidence fill:#FFF7CF,stroke:#E9CA64,color:#64501D,stroke-width:1.5px
+    linkStyle default stroke:#8299AD,stroke-width:2px
+    class A action
+    class B,C,D learn
+    class E evidence
 ```
 
-保存、阅读学习卡和看反馈不会自动提升掌握度。**Saved 管想学的素材，Vault 管已经留下正式使用证据的表达**；改好同一道题是练习记录，换情境后的独立首次作答才可能建立新的有效证据。
+### 1. 当下保存，继续观看
 
-## 功能与界面
+带时间戳的中英字幕与按需解释辅助理解。保存当前时刻、字幕行或片段及其来源语境，之后在 **Saved** 中查看；原始内容先保存，较慢的补全任务在后台进行。保存视频保留学习快照，不下载视频文件。
 
-下方扩展截图来自实际观看场景；新版 Web 截图来自当前一期代码的生产构建与隔离测试账号。Web 学习卡、题目、作答和评分均为固定演示数据，用于展示交互，**不代表实时模型生成质量或学习效果**。截图可点击放大，来源说明见[截图记录](docs/assets/readme/SCREENSHOTS.md)。
+| 紧凑字幕 | 四项解释 | 已保存视频 |
+| :---: | :---: | :---: |
+| [![紧凑版插件字幕](docs/assets/readme/extension-transcript-compact.png)](docs/assets/readme/extension-transcript-compact.png) | [![新版插件解释](docs/assets/readme/extension-explanation-current.png)](docs/assets/readme/extension-explanation-current.png) | [![新版插件 Saved 视频列表](docs/assets/readme/extension-saved-current.png)](docs/assets/readme/extension-saved-current.png) |
 
-### 1. 在 YouTube 理解和保存
+*以上来自真实解压扩展，在隔离浏览器中使用模拟学习数据截图；与 Web 共用橙、天蓝、柠檬黄配色。*
 
-扩展在观看现场提供中文、英文或双语字幕，支持按时间戳定位原句；按需生成视频概览、章节和表达推荐，也可选中原文查看英语解释。可以保存整条视频的学习快照、当前时刻、字幕行或选段，之后在同账号 Web 的 Saved 查看。
-
-[![YouTube 播放器与 Popcorn 侧栏：字幕、时间定位、Save moment 和 Save Video](docs/assets/readme/youtube-watching.png)](docs/assets/readme/youtube-watching.png)
-
-| Overview · 总结与章节导航 | Overview · 表达推荐 |
-| :---: | :---: |
-| [![视频内容概要、章节要点与来源时间戳](docs/assets/readme/extension-overview.png)](docs/assets/readme/extension-overview.png) | [![中文表达、英文释义、时间戳及 Save 和 Copy 入口](docs/assets/readme/extension-overview-expressions.png)](docs/assets/readme/extension-overview-expressions.png) |
-
-保存先落下原始内容，再由后台补齐字幕与学习材料；临时同步失败时扩展保留待同步内容并重试。**Save Video 保存来源和学习快照，不下载视频文件。**
-
-### 2. 在 Saved 选择表达，生成可练习的学习卡
-
-Saved 按视频整理保存的片段和原始语境。用户可以在原文中选中、标注想学的表达，也可调整自动标注；点击 **Analyze** 分析标注内容，逐条显示成功、处理中或失败状态，保留已成功的卡片。
-
-学习卡回答的不只是“它是什么意思”，还包括“什么时候能这样说”：
-
-| 内容 | 帮助解决的问题 |
-| --- | --- |
-| **Meaning here / Use it when** | 在这段视频里是什么意思？遇到什么情况可以使用？ |
-| **Compared with** | 与近义说法相比，有什么区别？ |
-| **Examples** | 两个中英例句，展示表达如何落进具体句子。 |
-| **More：How it fits / Tone & who / Watch out** | 如何放进句子？适合对谁说？有哪些语气或用法限制？ |
-| **Used to / Good for** | 交际意图与适用场合，供后续出题和评分使用。 |
-| **来源时间戳** | 随时回到 YouTube 的原始语境。 |
-
-[![新版学习卡：挺靠谱的含义、使用条件、近义对比、两个例句、交际意图与场合](docs/assets/readme/learning-cards.png)](docs/assets/readme/learning-cards.png)
-
-人名、基础词等不适合当作可复用表达的内容会附上原因，可选择 **Practice anyway**，不会自动加入今日新表达。卡片按练习状态提供 **Practice this expression / Continue / In your Vault** 等入口。
-
-### 3. 首次练习：自己作答，再看反馈
-
-从 Saved 或今日新表达进入练习。题面按学习卡的交际意图和场合生成，包含对话对象、中文情境、可切换的英文说明与具体任务；来源时间链接始终保留。例如练“挺靠谱”，任务会让你在一个新场景中表达认可或信任。
-
-- **提示分层**：About this expression 提供用法与语气；Show examples 显示例句并记录辅助。切换英文、查看 About 不算示范辅助。
-- **三维反馈**：Accuracy、Naturalness、Context fit 分别给分并解释，指出优先改进处；可展开自然版本，逐字对照自己的回答。全满分时显示 Nothing to fix。
-- **修改与新轮次分开**：保留首次回答、最新修改和首次反馈；同题修改不额外算独立复用。未入库时可继续修改、换一个新情境，或等待 Second try；不设练习轮次上限。
-- **入库条件**：本轮首次作答独立通过后进入 Vault，成为 `tried`。看过例句或首次未通过的轮次不会靠反复修改入库，需在新情境中再次独立尝试；已作答但未入库、也未移除的表达，在重试时间到达后进入 Second tries（首次安排为 24 小时后）。
-- **可以中断**：未发送的草稿在浏览器存储可用时自动保存，已提交的回答和反馈由服务端恢复。第一轮题目已生成但尚未作答，仍算 New，刷新继续同一道题。可 Remove from practice，并在 5 秒内 Undo。
+最新字幕布局将时间戳与 Save 放在同一行，并缩小单条字幕的上下留白。384px 侧栏中，同一条短中文示例从约 150px 降到 78px；长字幕正常换行。
 
 <details>
-<summary>查看首次练习的回答对照与反馈</summary>
+<summary>查看纯中文模式的紧凑字幕</summary>
 
-[![首次练习反馈：保留首次回答与修改，展示三维评分；看过例句的本轮仍需新情境独立尝试](docs/assets/readme/first-practice-feedback.png)](docs/assets/readme/first-practice-feedback.png)
+<p align="center"><a href="docs/assets/readme/extension-transcript-chinese-compact.png"><img src="docs/assets/readme/extension-transcript-chinese-compact.png" width="320" alt="纯中文紧凑字幕：时间戳与 Save 同行"></a></p>
 
 </details>
 
-### 4. Home 与今日学习会话：打开就知道下一步
+<details>
+<summary>插件概览、账号设置与恢复</summary>
 
-Home 汇总三类内容，与 Practice 使用同一套计数和分组；同时保留掌握度概览和最近保存的视频。主行动依次考虑：**配置模型 → 开始今日练习 → 分析待处理素材 → 去 YouTube 看视频**。
+Overview 保留章节、引用及其 Save / Copy。插件账号设置独立于 Web 登录；会话过期后可以显式重新登录同一账号，保留待同步记录与原解释选区；旧插件连接失效时明确提示刷新 YouTube 页面。
 
-| 分组 | 收录什么 | 学习顺序 |
+| 概览 | 插件账号设置 | 解释恢复 |
+| :---: | :---: | :---: |
+| [![插件概览](docs/assets/readme/extension-overview-current.png)](docs/assets/readme/extension-overview-current.png) | [![插件账号设置](docs/assets/readme/extension-settings-current.png)](docs/assets/readme/extension-settings-current.png) | [![解释会话恢复](docs/assets/readme/extension-explanation-recovery-current.png)](docs/assets/readme/extension-explanation-recovery-current.png) |
+
+</details>
+
+### 2. 自己选表达，再理解怎么用
+
+对于支持自动建议的保存内容，AI 先推荐值得学习的片段。用户可以删除、调整建议，也可在原文中补选，再点击 **Analyze**。
+
+[![Saved 双栏：原句高亮、编号学习卡与独立滚动](docs/assets/readme/saved-workspace-current.png)](docs/assets/readme/saved-workspace-current.png)
+
+导航固定；右侧先滚动至学习区铺满屏幕，再进入两栏独立滚动。未选中句子也显示词语高亮。
+
+<p align="center"><a href="docs/assets/readme/learning-card-current.png"><img src="docs/assets/readme/learning-card-current.png" width="740" alt="挺靠谱的完整学习卡：含义、使用条件、近义对比、例句与用途标签"></a></p>
+
+*卡片与情境使用隔离示例数据，不代表实时模型评测结果。*
+
+| 卡片内容 | 学习者要解决的问题 |
+| --- | --- |
+| **Meaning here / Use it when** | 在这里是什么意思？什么时候会选择这样说？ |
+| **Compared with / Examples** | 与熟悉的说法差在哪？如何放进完整句子？ |
+| **More** | 怎样接进句子？适合对谁说？有没有实际的用法陷阱？ |
+| **Used to / Good for** | 后续练习应围绕什么交际意图和场合？ |
+
+<details>
+<summary>查看同一学习卡的 More 展开状态</summary>
+
+下图使用同一“挺靠谱”示例，展示句式、语气与“信任不等于保证结果”的提醒。
+
+<p align="center"><a href="docs/assets/readme/learning-card-more-current.png"><img src="docs/assets/readme/learning-card-more-current.png" width="740" alt="当前学习卡展开 How it fits、Tone and who 与 Watch out"></a></p>
+
+</details>
+
+### 3. 先自己回答，再看反馈
+
+练习“挺靠谱”时，新任务让学习者回应朋友推荐修车师傅的情境。用户自己写中文回答，再分别获得**含义准确度、自然度与情境适配**的评分和解释。
+
+<p align="center"><a href="docs/assets/readme/practice-current.png"><img src="docs/assets/readme/practice-current.png" width="620" alt="新版单次练习：修车师傅情境、用法辅助与自主作答区"></a></p>
+
+*当前反馈组件展示的一次示例首次作答结果：*
+
+[![Accuracy、Naturalness、Context fit 三项评分及解释](docs/assets/readme/feedback-panels-current.png)](docs/assets/readme/feedback-panels-current.png)
+
+*固定演示评分仅展示界面布局，评分判断规则见下文。*
+
+**Saved 保存想学的素材，Vault 保存已有有效使用证据的表达。** 修改同一个回答仍有练习价值；进入 Vault 需要在新轮次中完成符合规则的首次作答。单次练习保留返回来源的入口，与正式复习会话分开。
+
+### 4. 之后回来，换情境再用一次
+
+今日会话按 **Reviews → Second tries → New expressions** 安排优先顺序。复习默认遮蔽目标表达，并换一个情境。
+
+| 累积的使用证据 | 掌握状态 | 成功后的下次复习 |
 | --- | --- | --- |
-| **Reviews** | Vault 中已到期的表达，在新情境中再次使用。 | 优先 |
-| **Second tries** | 尚未入库、重试时间已到的表达。 | 其次 |
-| **New expressions** | 已分析、尚未作答的可练习表达。 | 最后 |
+| 符合规则的首次作答 | `tried` | 1 天后 |
+| 到期复习中独立成功复用 | `reused` | 7 天后 |
+| 进一步有效使用，覆盖至少 2 个情境、2 个 UTC 日期，并包含到期练习 | `owned` | 30 天后 |
 
-点击 **Start** 连续完成今日会话，也可单独打开某一项。支持 Next / Finish / Exit、刷新恢复和会话结果汇总；每次前进都重新读取当前队列。不限制每日新表达数或会话总条数；新表达列表先展示 10 条，更多内容可用 **Show all** 展开。预计时长按每项 2 分钟估算。
+这些是程序定义的证据状态和固定排程规则。未通过或看过例句的复习，次日再安排，不推进掌握度。
 
-| Home · 今日计数与下一步 | Practice · 三类完整队列 |
+<details>
+<summary>查看新版今日练习队列</summary>
+
+<p align="center"><a href="docs/assets/readme/today-practice-current.png"><img src="docs/assets/readme/today-practice-current.png" width="620" alt="完整今日练习页面：Reviews、Second tries、New expressions 三类队列"></a></p>
+
+| 近迁移 | 远迁移 |
 | :---: | :---: |
-| [![Home：两项 Reviews、一项 Second try、三项 New，保留掌握度与最近视频；演示账号尚未配置模型](docs/assets/readme/home.png)](docs/assets/readme/home.png) | [![Today's practice：Reviews、Second tries 和 New expressions 分组，共六项，预计十二分钟](docs/assets/readme/today-practice.png)](docs/assets/readme/today-practice.png) |
+| 保持主要意图和场合，更换话题。 | 切换其他适用意图或场合；没有可切换项时，更换话题与对话对象。 |
 
-### 5. 到期复习：隐藏表达，换场景再用一次
+`tried` 使用近迁移，`reused` 使用远迁移，`owned` 交替使用。
 
-复习以学习卡的意图和场合生成题目，并避开已经使用过的情境：
+</details>
 
-- **近迁移**：保持主要交际意图和首选场合，检验能否在相近的新场景中复用。
-- **远迁移**：优先切换次要意图或其他适用场合；没有可切换项时更换话题与对话对象。`tried` 使用近迁移，`reused` 使用远迁移，`owned` 交替练习。
-- **先回想再求助**：目标中文表达默认遮蔽。Show the expression 可揭示表达，本身不算示范辅助；Show examples 会记录辅助，本次复习不推进掌握度。
-- **提交前可换题**：每次复习允许成功更换情境一次；更换失败保留原题和换题次数。已准备好的题目直接复用。
-- **正式结果与修改分开**：首次提交决定本次正式记录、掌握变化和后续排程；之后可修改并看反馈，但不重写正式作答，也不再次改变掌握度或排程。
+*新版 Web 截图由正式界面组件和隔离示例数据渲染；卡片、作答与评分不代表实时模型结果或学习效果。扩展历史截图另作说明。[截图来源](docs/assets/readme/SCREENSHOTS.md)。*
 
-| 近迁移 · 相近场合中的独立回想 | 远迁移 · 更换使用场合 |
+## AI 能力设计
+
+**用户决定学哪个表达；AI 负责解释、生成与评价；程序规则管理学习状态。**
+
+| 环节 | 输入 → 输出 | 关键约束 |
+| --- | --- | --- |
+| **建议表达** | 保存的目标句及上下文 → 0–2 个可学片段 | 只从目标句选取，优先可复用表达；没有合适内容时允许为空。 |
+| **生成学习卡** | 用户确认的标注及原语境 → 结构化学习卡 | 保留所选表达，解释此处含义、语气与使用条件。 |
+| **生成新情境** | 含义、意图、场合及历史情境 → 场景、对象与回答任务 | 更换话题、避开重复，题面不泄露目标措辞；不传入学习卡例句。 |
+| **评价作答** | 目标义、任务、关系与用户回答 → 评分、理由及可选的最小修改 | 各维独立判断，扣分需有具体问题作为依据。 |
+
+### LLM as Judge：分别判断三个问题
+
+| 维度 | 判断什么 | 为什么单独评 |
+| --- | --- | --- |
+| **Accuracy** | 目标含义与语义关系 | 句子流畅，也可能把意思说反。 |
+| **Naturalness** | 措辞、搭配与句式 | 含义正确，也可能说得生硬。 |
+| **Context fit** | 沟通目的、对象与场合 | 语言正确，也可能没有回应任务。 |
+
+```mermaid
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"system-ui, sans-serif","primaryColor":"#E8F5FF","primaryTextColor":"#27313F","primaryBorderColor":"#9CCFF3","lineColor":"#8299AD","secondaryColor":"#FFF0E4","tertiaryColor":"#FFF7CF"}}}%%
+flowchart LR
+    A["LLM<br/>三维评分与解释"] --> B{"输出有效<br/>且三维均 ≥ 3 分？"}
+    B -->|是| C["核对轮次与辅助记录<br/>应用证据规则"]
+    B -->|否| D["不推进掌握度<br/>保留题目或回答"]
+    classDef action fill:#FF803D,stroke:#EB6F29,color:#362618,stroke-width:2px
+    classDef learn fill:#E8F5FF,stroke:#8DC9F2,color:#27313F,stroke-width:1.5px
+    classDef evidence fill:#FFF7CF,stroke:#E9CA64,color:#64501D,stroke-width:1.5px
+    linkStyle default stroke:#8299AD,stroke-width:2px
+    class A learn
+    class B evidence
+    class C action
+    class D learn
+```
+
+评分通过还需结合辅助记录与轮次，才能判断是否形成独立使用证据。看例句算辅助；切换英文、查看用法和揭示复习表达不算。修改记录保留，但不重写本轮正式结果。
+
+<details>
+<summary>评分锚点与实现依据</summary>
+
+| 分数 | Accuracy | Naturalness | Context fit |
+| --- | --- | --- | --- |
+| 1 | 未使用目标表达或核心含义错误 | 无法恢复明确意思 | 偏题或执行相反的沟通行为 |
+| 2 | 核心语义关系错误 | 需要重建主要语法关系 | 未完成主要沟通目的 |
+| 3 | 含义可恢复，但关系需要修补 | 可理解，有明显不自然之处 | 主要目的达成，仍有明显不匹配 |
+| 4 | 次要语义不精确 | 局部措辞问题 | 有依据的轻微语气或语体不匹配 |
+| 5 | 无需语义纠正 | 无需语言纠正 | 恰当地完成任务 |
+
+低于 5 分需说明具体问题；简短、普通的回答也可以得 5 分。锚点约束模型判断；结构校验检查输出格式，不保证判断本身正确。
+
+[表达建议](src/server/ai/prompts/highlight-expressions.v1.ts) · [学习卡](src/server/ai/prompts/analyze-saved-item.v3.ts) · [出题](src/server/ai/prompts/activate.v2.ts) · [评分输入](src/server/ai/prompts/evaluate.v2.ts) · [完整评分标准](src/server/ai/prompts/evaluate.v1.ts)
+
+</details>
+
+## 关键产品决策
+
+| 选择 | 原因 |
+| --- | --- |
+| **观看与专门练习分开** | 承接原有观看活动，让用户选择何时开始学习。 |
+| **AI 建议可由用户调整** | 减少发现表达的负担，同时保留用户的学习选择权。 |
+| **同题修改与独立复用分开** | 区分改好一个回答，以及在另一情境中使用表达。 |
+| **生成失败时保留状态、允许重试** | 通用场景可能不适配表达含义或语气；保留题目或回答，避免用不合适的模板替代。 |
+
+**我的角色：** 产品定义与学习链路设计，使用 AI 辅助软件实现和迭代。上述决策将产品目标落实为可调整的选择、生成约束与明确的证据规则。扩展部分能力基于 YouTube Digest 开发，复用范围见文末。
+
+## 技术架构
+
+```mermaid
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"system-ui, sans-serif","primaryColor":"#E8F5FF","primaryTextColor":"#27313F","primaryBorderColor":"#9CCFF3","lineColor":"#8299AD","secondaryColor":"#FFF0E4","tertiaryColor":"#FFF7CF"}}}%%
+flowchart TD
+    X["Chrome 扩展 · MV3"] --> W["Next.js / React / TypeScript · Web + API"]
+    W --> DB[("Supabase · Auth / PostgreSQL / RLS")]
+    W --> Q["PostgreSQL 任务队列 + Node worker"]
+    Q --> S["Supadata 字幕 / OpenAI-compatible 模型"]
+    classDef action fill:#FF803D,stroke:#EB6F29,color:#362618,stroke-width:2px
+    classDef learn fill:#E8F5FF,stroke:#8DC9F2,color:#27313F,stroke-width:1.5px
+    classDef evidence fill:#FFF7CF,stroke:#E9CA64,color:#64501D,stroke-width:1.5px
+    linkStyle default stroke:#8299AD,stroke-width:2px
+    class X action
+    class W,Q learn
+    class DB,S evidence
+```
+
+侧栏承接观看中的捕获，Web/API 管理练习与状态流转。认证与行级安全隔离用户，持久队列保存较慢任务并支持重试。**Zod 校验结构化结果，服务端决定有效作答、掌握度与复习时间。**
+
+## 交付与验证
+
+已实现表达选择与学习卡、分轮练习、今日会话、近远迁移复习，以及现有 Vault / Progress 页面。当前范围为英文辅助、中文文字作答，以及支持原生简体中文字幕的 YouTube 视频；本次桌面重设计已覆盖 Home、Saved、Practice、反馈、Vault 和 Progress，语音练习仍不在范围内。
+
+**2026 年 11 月 2 日**的验收记录包含 1833 项应用测试、1188 条 SQL 断言、15 组并发场景、180 项扩展测试和 5 条生产构建浏览器链路；另有 20 道真实模型复习题经人工逐题审核。这些是特定版本的工程与内容检查，不是学习效果实验。
+
+**2026 年 11 月 23 日**的插件更新通过 204 项扩展测试与三条隔离浏览器链路，覆盖重新登录后重试原解释。[设计与恢复验证](docs/engineering/2026-11-23-extension-ui-and-recovery.md)。
+
+[工程验收](https://github.com/LLLJJJcon/popcorn/blob/main/docs/engineering/group-4-main-integration-acceptance.md) · [生成题目的人工审核](https://github.com/LLLJJJcon/popcorn/blob/main/docs/engineering/prompt-runs/2026-11-01-transfer-scenario-v1-review-set.md)
+
+### 新版表达证据与学习进度
+
+| Vault：来源与尝试历史 | Progress：学习证据 |
 | :---: | :---: |
-| [![近迁移复习：遮蔽表达，在朋友聊天场合表达认可，提供揭示表达和更换情境入口](docs/assets/readme/review-near.png)](docs/assets/readme/review-near.png) | [![远迁移复习：在工作学习场合给出建议，展开用法提示和英文情境，目标表达仍被遮蔽](docs/assets/readme/review-far.png)](docs/assets/readme/review-far.png) |
-
-首次练习与复习都提供失败恢复：出题失败显示 **Try again** 并保留状态，评分失败保留回答。生产环境不使用通用模板兜底，也不把失败输出当作已完成练习。
-
-### 6. Vault、Progress 与资料管理
-
-**Vault** 按表达保存来源、当前掌握状态和练习历史，并提供检索；**Progress** 汇总正式作答、复习完成、独立复用和掌握分布。`tried → reused → owned` 由有效独立作答及跨日期、情境的复用证据推进，复习沿用 1 / 7 / 30 天的间隔规则。
-
-不同删除入口分别管理素材和学习记录，确认弹窗会说明影响：
-
-| 操作 | 结果 |
-| --- | --- |
-| **删除 Saved 学习卡** | 从 Saved 隐藏这张卡；保留原句、Vault 和练习历史。 |
-| **删除 Saved 片段** | 从 Saved 移除该条素材；保留练习历史、掌握度和复习。 |
-| **删除 Saved 视频来源** | 删除保存的片段与来源内容；已练表达的 Vault、作答、掌握度和复习保留，但来源链接、时间戳和原文证据会移除。 |
-| **删除 Vault 表达** | 从 Vault 移除并取消后续复习；保留过往练习历史和 Saved 来源。已完成复习仍可查看，不再提供新的修改入口。 |
-
-旧记录保留原题与作答版本。缺少新版学习卡的记录可通过显式维护工具按原来源补齐，之后的新题使用新版路径；升级不改写旧题、作答、掌握度或排程。操作约束与验收见[旧记录升级方案](docs/superpowers/specs/2026-11-01-legacy-learning-card-upgrade-design.md)。
-
-## 技术选型
-
-| 技术 | 承担的角色 |
-| --- | --- |
-| **Next.js 16 + React 19 + TypeScript** | Web 页面、服务端 API 与共享类型。 |
-| **Chrome Extension · Manifest V3** | YouTube 侧栏、现场捕获、扩展会话与待同步队列。 |
-| **Supabase · PostgreSQL / Auth / RLS** | 账号、来源、学习卡、作答、复习与用户隔离；事务约束维护正式学习记录。 |
-| **PostgreSQL 持久任务队列 + Node.js worker** | 后台处理字幕与模型请求，保存状态、重试及完成结果，支持中断恢复。 |
-| **Supadata + OpenAI-compatible 网关 + Zod** | 字幕获取、可配置模型服务与结构化输出校验。 |
-| **Vitest + Playwright + SQL 测试** | 业务规则、接口契约、集成、权限、真实并发与浏览器链路验证。 |
-
-模型负责翻译、概览、解释、学习卡、出题和反馈；程序负责来源校验、独立性判定、幂等提交、掌握度与排程。**模型分数不会直接覆盖学习状态。**
+| [![新版 Vault 词条与历史](docs/assets/readme/vault-current.png)](docs/assets/readme/vault-current.png) | [![新版 Progress 指标](docs/assets/readme/progress-current.png)](docs/assets/readme/progress-current.png) |
 
 ## 本地运行
 
-### 首次安装
-
-需要 Node.js 24.5+、pnpm 11.19.0、Docker 和 Chrome 116+。
+需要 **Node.js 24.5+、pnpm 11.19.0、Docker 和 Chrome 116+**。数据库、账号、模型及扩展的一次性配置见[中文使用指南](docs/operations/user-guide.zh-CN.md)或 [English self-host guide](docs/operations/local-self-host.md)。
 
 ```bash
 git clone https://github.com/LLLJJJcon/popcorn.git
 cd popcorn
 pnpm install --frozen-lockfile
-```
-
-随后按[中文使用指南](docs/operations/user-guide.zh-CN.md)或 [English self-host guide](docs/operations/local-self-host.md) 完成一次性配置：
-
-1. 启动本地 Supabase，将 `.env.example` 复制为 `.env.local`，填写本地配置及 Supadata Key（从 [Supadata dashboard](https://dash.supadata.ai/) 获取）。
-2. 按指南初始化数据库、创建本地账号，生成并加载未打包扩展。
-3. 在已登录的 Web 设置中填写模型服务名称、HTTPS API 根地址、模型 ID 与 API Key。地址必须为公开 HTTPS DNS 地址，不接受 IP、内部主机名、端口、凭证、查询参数或片段。
-
-### 日常启停
-
-完成首次配置后：
-
-```bash
+# 完成一次性配置后：
 pnpm popcorn:start
 pnpm popcorn:stop
 ```
 
-macOS 也可双击 `Start Popcorn.command` / `Stop Popcorn.command`。手动启动与排障见上述指南；**`pnpm db:reset` 会清空本地数据，不用于日常启动或已有数据升级。** 已有部署更新前应备份数据，并按迁移与升级方案操作。
+支持配置自己的 OpenAI-compatible 模型服务。密钥按指南保存在本地配置或已登录的设置中。**`pnpm db:reset` 会清空本地数据，不是日常启动或升级命令。**
 
-模型 Key 只在已登录的 Web 设置中输入；`.env.local`、Supadata/模型密钥、密码和 Token 不应提交到 Git 或粘贴到聊天中。
-
-相关文档：[扩展安装](docs/operations/extension-install.md) · [任务与保存恢复](docs/operations/job-recovery.md) · [账号重置](docs/operations/account-reset.md)
-
-## 验证与边界
-
-当前已交付一期组 1–4：**表达标注与学习卡、分轮首次练习、今日会话与 Home、新版到期复习**，并完成旧记录升级及资料移除兼容处理。二期的扩展回流、Vault / Progress 新版设计不属于本次已交付功能。
-
-截至 2026-11-02，独立验收记录包含：1833 项应用测试、1188 条 SQL 断言、15 组真实并发、180 项扩展测试和 5 条生产构建浏览器流程。真实模型的 20 道新版复习题另经人工逐题审核通过；固定数据测试与真实模型审核分别留档，详见[最终集成验收](docs/engineering/group-4-main-integration-acceptance.md)、[真实题目审阅](docs/engineering/prompt-runs/2026-11-01-transfer-scenario-v1-review-set.md)和[执行记录](docs/engineering/execution-ledger.md)。这些是已记录版本的验收结果，后续提交应重新运行相关检查。
-
-```bash
-pnpm verify          # lint、类型、应用测试、来源校验与生产构建
-pnpm test:extension  # 扩展测试
-pnpm db:test         # SQL 测试；先确认连接的是隔离测试数据库
-pnpm test:e2e        # 浏览器测试；按测试配置准备隔离环境
-```
-
-当前聚焦支持原生简体中文字幕的 YouTube 视频，界面以英文辅助中文学习；语音练习、主动通知和游戏化尚未实现。工程验收验证功能和可靠性，长期学习效果仍需用户研究。
-
-更早的[产品说明与 Agent 交接](docs/product/Popcorn产品完整说明与Agent交接.md)保留了历史版本的设计与代码导航；其中旧练习入口、轮次和候选分析规则应以当前 README、代码及一期验收为准。
+[扩展安装](docs/operations/extension-install.md) · [保存与任务恢复](docs/operations/job-recovery.md) · [账号重置](docs/operations/account-reset.md) · [旧记录升级](https://github.com/LLLJJJcon/popcorn/blob/main/docs/superpowers/specs/2026-11-01-legacy-learning-card-upgrade-design.md)
 
 ## 开源与致谢
 
-项目采用 [MIT License](LICENSE)。扩展基于 [YouTube Digest](https://github.com/zarazhangrui/youtube-digest) 的部分能力开发，并保留原作者署名与许可证；复用范围见 [Upstream record](extension/UPSTREAM.md) 与 [Third-party notices](THIRD_PARTY_NOTICES.md)。
+[MIT License](LICENSE)。扩展部分能力基于 [YouTube Digest](https://github.com/zarazhangrui/youtube-digest)，保留原作者署名与许可证；见 [Upstream record](extension/UPSTREAM.md) 与 [Third-party notices](THIRD_PARTY_NOTICES.md)。

@@ -1,28 +1,48 @@
-# README 截图来源
+# README screenshot sources / 截图来源
 
-更新日期：2026-11-02（Asia/Shanghai）。图片均来自实际产品界面，无合成界面或模型生成图片。
+Updated: 2026-11-23 (Asia/Shanghai).
 
-## 扩展截图
+## Current desktop Web
 
-`youtube-watching.png`、`extension-overview.png`、`extension-overview-expressions.png` 沿用此前 README 的真实观看场景截图，展示字幕、保存和 Overview。这次没有重新执行扩展的真实模型生成，也没有修改这些图片。
+The desktop Web images listed below render the real React presentation components and CSS with isolated visual fixture records. They are not screenshots of a personal account, and no learning mutations, model calls, credentials or authentication bypass were used. Examples, answers, counts and feedback scores are illustrative UI records, not measured learning results. Source-video metadata in the fixture illustrates the retained fields; it does not establish that the demonstration sentences came from that video.
 
-## 新版 Web 截图
+| File | Content |
+| --- | --- |
+| `home-current.png` | Confirmed compact slogan-left / comic-right Home and real Home component structure |
+| `saved-workspace-current.png` | Fixed navigation; two-stage outer scrolling followed by independent sentence and learning-card scrolling |
+| `learning-card-current.png` | Complete numbered learning card, meaning, use conditions, contrast, example and practice action |
+| `learning-card-more-current.png` | Same card with additional usage details expanded |
+| `practice-current.png` | Single-expression situation and response workspace |
+| `practice-feedback-current.png` | Same type of practice with a fixed first-answer feedback example |
+| `feedback-panels-current.png` | Complete current feedback component, including three dimensions and next actions |
+| `today-practice-current.png` | Reviews, Second tries and New expressions queue |
+| `vault-current.png` | Expression, source evidence, attempt history and Next step |
+| `progress-current.png` | Existing metrics and mastery distribution in the shared palette |
 
-对应产品源码：`3f43ec7e479545220ca124b699e896c668f86215`，随 PR #4 合入 main `909158b521c1e2b28421fcd60a2062e41eded2f8`。本次 README 更新只改变文档与图片。
+Captures use a 1440px browser viewport. Complete learning-card captures expand the capture canvas to avoid clipping content inside the application's scroll pane; no text or scores are composited onto the screenshots.
 
-所有 Web 图片均为**隔离测试环境中的固定演示数据**；学习卡、题目、评分和作答不代表真实模型评测。截图中的 `@popcorn.test` 是测试账号，截图不包含个人真实学习数据或密钥。部分页面保留未配置模型的提示，这是测试账号的实际状态。
+The Home comic is a generated illustration, created with built-in ImageGen from the approved character and dialogue references. It is stored in `public/brand/home-comic.png`, with a text transcript in the Home component. Interface text outside the illustration remains ordinary HTML.
 
-| 文件 | 内容 | 来源 |
-| --- | --- | --- |
-| `home.png` | Home 三类计数、下一步、掌握度与最近视频 | 本次对已验收生产构建重新截图，1440px 视口 |
-| `today-practice.png` | 2 Reviews / 1 Second try / 3 New 的完整队列 | 同上；实际页面返回 200 |
-| `learning-cards.png` | “挺靠谱”学习卡 | 同上；直接截取实际卡片元素 |
-| `first-practice-feedback.png` | 首次回答、修改、三维反馈和新情境入口 | 同上；读取已存在的示范作答，没有提交回答 |
-| `review-near.png` | 遮蔽目标表达的近迁移复习 | 同上；读取已准备好的题目，没有揭示、换题或提交 |
-| `review-far.png` | 展开 About 和 EN 的远迁移复习 | 复用独立验收 D 在同一源码生产构建上截取的原图；其只读观察和数据保护验证见下方验收记录 |
+## Current Chrome extension
 
-本次截图使用 API 54331 / DB 54332 的隔离测试栈，临时页面端口 3105；没有连接个人学习数据库。浏览器脚本拦截非 GET/HEAD 的业务 API 请求，成功截图均观察到 0 次浏览器业务写入。远迁移预置题尚未到期，本次没有修改到期时间或触发重新准备，改为复用同源码的已验收截图。
+The extension screenshots listed below capture the actual unpacked `dist/popcorn-extension` HTML, CSS and JavaScript in isolated Chromium. The source is `tests/e2e/extension/explain-ui.spec.ts`, using the existing closed-egress mock-cloud fixture. A fresh temporary browser profile uses a fixed simulated account via an explicit test click; it never signs in to a real account or contacts a model. Save mutations exist only in fixture memory.
 
-验收与原图来源：[最终集成验收](../../engineering/group-4-main-integration-acceptance.md)。真实生成题目的人工审核另见[20 题审阅记录](../../engineering/prompt-runs/2026-11-01-transfer-scenario-v1-review-set.md)，与这些固定演示截图分别记录。
+- `extension-transcript-compact.png`: latest 384px compact sidebar in bilingual mode, captured during the isolated density measurement.
+- `extension-transcript-chinese-compact.png`: the same real extension in Chinese-only mode, with timestamp and Save sharing a row. Captured by the isolated density measurement alongside the bilingual view.
+- `extension-explanation-current.png`: four real explanation fields and Save Explanation.
+- `extension-overview-current.png`: overview, chapters and key quotes.
+- `extension-saved-current.png`: video-level summary from a captured fixture save, with title, channel, count and processing state.
+- `extension-settings-current.png`: independent 800px extension-account page before sign-in; no credentials shown.
+- `extension-explanation-recovery-current.png`: a mocked 401 causes session-expired recovery while retaining the Chinese selection. The browser test also reconnects in a separate window and successfully retries the original selection.
 
-本目录其他旧版 Web 图片保留为历史素材，当前 README 不再引用。
+These records demonstrate UI and recovery behavior; they do not establish the original user's failed HTTP status or live-model availability.
+
+## Historical assets
+
+`youtube-watching.png` retains the earlier real YouTube / Chrome-extension viewing capture. It predates the extension redesign; the current extension screenshots are listed above. Other older images in this folder are retained as historical assets but are no longer referenced by the current README.
+
+The English and Chinese README Mermaid diagrams use the same orange, sky blue and lemon families as the application; the source remains editable in Markdown.
+
+Transcript density was tightened after the desktop review: timestamp and Save share one row, Chinese text uses 18px / 1.6, and row padding is reduced. At a 384px viewport the same short fixture line measures about 78px in Chinese (previously 150px), or 103px bilingually (previously 181px). Longer text grows naturally; no subtitle content is clipped.
+
+The compact transcript assets use new filenames so both README language versions point directly to the new captures, without relying on an earlier image URL being refreshed.

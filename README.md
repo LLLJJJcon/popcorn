@@ -1,207 +1,266 @@
 # Popcorn
 
-**Turn Chinese expressions you understand on YouTube into expressions you can use yourself.**
+**Turn Mandarin you understand on YouTube into Mandarin you can use.**
 
-Popcorn is for intermediate learners of Mandarin Chinese who use English as a support language. It combines a **Chrome extension + web learning workspace**. Understand and save authentic material from videos, mark expressions in Saved and generate learning cards, then build a record of your own use through responses in new scenarios, AI feedback, and spaced review.
+A **Chrome extension + web workspace** for intermediate Mandarin learners whose first language is English: save expressions from videos you enjoy, learn how they work, and practise using them in new situations.
 
-Popcorn runs locally as a personal, self-hosted application and supports your own OpenAI-compatible model service.
+Personal project · Product design and AI-assisted development · Locally self-hosted
 
 **English** · [简体中文](README.zh-CN.md)
 
-[Learning workflow](#learning-workflow) · [Features and interface](#features-and-interface) · [Tech stack](#tech-stack) · [Run locally](#run-locally) · [Validation and boundaries](#validation-and-boundaries)
+[User journey](#one-expression-through-the-product) · [AI design](#ai-design) · [Product decisions](#product-decisions) · [Architecture](#architecture) · [Run locally](#run-locally)
 
-## Why Popcorn
+[![Popcorn Home: compact bilingual comic, today’s practice and learning evidence](docs/assets/readme/home-current.png)](docs/assets/readme/home-current.png)
 
-**Understanding an expression once does not mean you can use it next time.** Subtitles and translation help with comprehension, but learners still need to choose expressions, produce their own responses, and reuse them later. Popcorn connects these steps: each expression retains its original context, each response receives feedback, and progress depends on evidence of independent use.
+*Desktop Web · orange, sky blue and lemon. Records below are isolated visual fixtures.*
 
-## Learning workflow
+## The problem and the entry point
+
+Intermediate learners can already communicate basic ideas and follow familiar Chinese content. Their next challenge is **choosing a natural everyday expression**, even when they recognise it in a video.
+
+| A casual recommendation | A more conversational choice |
+| --- | --- |
+| 我认为他是一个可以信任的人。<br>“I think he is someone I can trust.” | 他挺靠谱的。<br>“He’s pretty dependable.” |
+
+Both convey trust; the difference is expression choice in this setting.
+
+**Why YouTube?** For learners who already watch Chinese videos, interest and context are already present. Popcorn lets them save a useful moment and continue watching, then decide later when to study. Its focus is the connection from **self-chosen content to a personal response and later reuse**.
+
+## One expression through the product
+
+*Illustrative user story: a learner notices 挺靠谱 (“pretty dependable”) and wants to use it themselves.*
 
 ```mermaid
-flowchart TD
-    A[YouTube: subtitles, translation, overviews and passage explanations] --> B[Save a video, subtitle line or passage]
-    B --> C[Saved: mark expressions and Analyze]
-    C --> D[Learning cards: meaning, usage, comparisons, examples, intent and setting]
-    D --> E[First practice: write your own response in a new scenario]
-    E --> F{Did the first response in this round pass independently?}
-    F -->|Yes| G[Enter Vault · tried]
-    F -->|Did not pass or viewed examples| H[Keep this round's responses and feedback]
-    H --> M[Revise the same task: practice without entering Vault]
-    M --> N[Start a new round in a new scenario]
-    H --> N
-    N --> E
-    H --> I[Enter Second tries after 24 hours]
-    I --> N
-    G --> J[Due Reviews: near and far transfer]
-    J --> K[Evidence of independent reuse: tried → reused → owned]
-    K --> J
-    L[Home / today's learning session] -. Collect Reviews, Second tries and New .-> E
-    L -. Practice continuously through the queue .-> J
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"system-ui, sans-serif","primaryColor":"#E8F5FF","primaryTextColor":"#27313F","primaryBorderColor":"#9CCFF3","lineColor":"#8299AD","secondaryColor":"#FFF0E4","tertiaryColor":"#FFF7CF"}}}%%
+flowchart LR
+    A["Watch & save"] --> B["Choose an expression"]
+    B --> C["Learn its use"]
+    C --> D["Respond in a new situation"]
+    D --> E["Return for review"]
+    classDef action fill:#FF803D,stroke:#EB6F29,color:#362618,stroke-width:2px
+    classDef learn fill:#E8F5FF,stroke:#8DC9F2,color:#27313F,stroke-width:1.5px
+    classDef evidence fill:#FFF7CF,stroke:#E9CA64,color:#64501D,stroke-width:1.5px
+    linkStyle default stroke:#8299AD,stroke-width:2px
+    class A action
+    class B,C,D learn
+    class E evidence
 ```
 
-Saving, reading learning cards, and viewing feedback do not automatically advance mastery. **Saved holds material you want to learn; Vault holds expressions with formal evidence of use.** Improving a response to the same task creates a practice record; an independent first response in a new scenario can establish new qualifying evidence.
+### 1. Save now, keep watching
 
-## Features and interface
+Timestamped Chinese / English subtitles and optional explanations support comprehension. Save a moment, line or passage with its source context; open it later in **Saved**. Original content is stored before slower background enrichment. Saving a video keeps a learning snapshot, not a video download.
 
-The extension screenshots below show actual viewing sessions. The updated web screenshots come from a production build of the current Phase 1 code with an isolated test account. Web learning cards, tasks, responses, and scores use fixed demo data to illustrate the interaction; **they do not represent live model output quality or learning outcomes**. Click screenshots to enlarge them. See the [screenshot record](docs/assets/readme/SCREENSHOTS.md) for their provenance.
+| Compact transcript | Four-part explanation | Saved videos |
+| :---: | :---: | :---: |
+| [![Compact extension transcript](docs/assets/readme/extension-transcript-compact.png)](docs/assets/readme/extension-transcript-compact.png) | [![Current extension explanation](docs/assets/readme/extension-explanation-current.png)](docs/assets/readme/extension-explanation-current.png) | [![Current extension Saved library](docs/assets/readme/extension-saved-current.png)](docs/assets/readme/extension-saved-current.png) |
 
-### 1. Understand and save on YouTube
+*Actual unpacked Chrome-extension UI, captured in an isolated browser with mocked learning records. The extension uses the same orange, sky blue and lemon palette as Web.*
 
-The extension provides Chinese, English, or bilingual subtitles while watching, with timestamps linking to the original lines. Generate video overviews, chapters, and expression recommendations as needed, or select original text for an English explanation. Save a learning snapshot of the whole video, the current moment, a subtitle line, or a selected passage, then view it in Saved on the web using the same account.
-
-[![YouTube player and Popcorn side panel: subtitles, timestamp navigation, Save moment, and Save Video](docs/assets/readme/youtube-watching.png)](docs/assets/readme/youtube-watching.png)
-
-| Overview · Summary and chapter navigation | Overview · Expression recommendations |
-| :---: | :---: |
-| [![Video synopsis, chapter highlights, and source timestamps](docs/assets/readme/extension-overview.png)](docs/assets/readme/extension-overview.png) | [![Chinese expressions, English meanings, timestamps, and Save and Copy actions](docs/assets/readme/extension-overview-expressions.png)](docs/assets/readme/extension-overview-expressions.png) |
-
-Saving persists the original content first; background jobs then fill in subtitles and learning material. If sync temporarily fails, the extension retains pending content and retries. **Save Video stores the source and a learning snapshot; it does not download video files.**
-
-### 2. Select expressions in Saved and generate learning cards for practice
-
-Saved organizes captured passages and their original context by video. Select and mark expressions in the original text, or adjust automatic markings. Click **Analyze** to analyze the marked content, with success, processing, or failure shown for each item and successful cards retained.
-
-Learning cards explain both what an expression means and when you can use it:
-
-| Content | What it helps you understand |
-| --- | --- |
-| **Meaning here / Use it when** | What does it mean in this video? In what situations can you use it? |
-| **Compared with** | How does it differ from similar expressions? |
-| **Examples** | Two Chinese–English examples showing the expression in complete sentences. |
-| **More: How it fits / Tone & who / Watch out** | How does it fit into a sentence? Who can you say it to? What tone or usage restrictions apply? |
-| **Used to / Good for** | Communicative intent and suitable settings, used in later task generation and scoring. |
-| **Source timestamp** | Return to the original context on YouTube at any time. |
-
-[![Updated learning card for 挺靠谱: meaning, usage conditions, comparisons, two examples, communicative intent, and settings](docs/assets/readme/learning-cards.png)](docs/assets/readme/learning-cards.png)
-
-Items unsuitable as reusable expressions, such as personal names or basic words, include an explanation. You can choose **Practice anyway**, but these items do not automatically enter today's new expressions. Cards offer actions such as **Practice this expression / Continue / In your Vault**, depending on practice status.
-
-### 3. First practice: respond yourself, then view feedback
-
-Start from Saved or today's new expressions. Tasks are generated from the learning card's communicative intent and settings, with a conversation partner, a Chinese scenario, an optional English explanation, and a specific task. The source timestamp link remains available. For example, practicing “挺靠谱” involves expressing approval or trust in a new scenario.
-
-- **Layered hints**: About this expression explains usage and tone. Show examples reveals example sentences and records assistance. Switching to English or viewing About does not count as example assistance.
-- **Feedback across three dimensions**: Accuracy, Naturalness, and Context fit each receive a score and explanation, with priorities for improvement. Expand a natural version to compare it with your response word by word. Full scores display Nothing to fix.
-- **Revisions and new rounds are separate**: the first response, latest revision, and initial feedback are retained. Revisions to the same task do not count as additional independent reuse. Before an expression enters Vault, you can keep revising, switch to a new scenario, or wait for a Second try. There is no limit on practice rounds.
-- **Entering Vault**: an expression enters Vault as `tried` when the first response in a round passes independently. If you viewed examples or the first response did not pass, repeated revisions cannot qualify that round for Vault; you need another independent attempt in a new scenario. Expressions that have received a response but have neither entered Vault nor been removed enter Second tries when due, initially after 24 hours.
-- **Pause and resume**: unsent drafts are saved automatically when browser storage is available; submitted responses and feedback are restored from the server. An expression with a generated first-round task but no response remains New, and refreshing resumes the same task. Use Remove from practice with a 5-second Undo window.
+The latest transcript layout places the timestamp and Save on one row and reduces the spacing around each subtitle. At 384px wide, the same short Chinese fixture row is about 78px high (previously 150px); longer subtitles wrap naturally.
 
 <details>
-<summary>View response comparisons and feedback from first practice</summary>
+<summary>See the compact Chinese-only transcript</summary>
 
-[![First-practice feedback: the initial response and revision are retained with three scoring dimensions; a round with examples viewed still requires an independent attempt in a new scenario](docs/assets/readme/first-practice-feedback.png)](docs/assets/readme/first-practice-feedback.png)
+<p align="center"><a href="docs/assets/readme/extension-transcript-chinese-compact.png"><img src="docs/assets/readme/extension-transcript-chinese-compact.png" width="320" alt="Compact Chinese-only transcript with timestamp and Save on the same row"></a></p>
 
 </details>
 
-### 4. Home and today's learning session: know what to do next
+<details>
+<summary>Extension overview, account settings and recovery</summary>
 
-Home summarizes three groups using the same counts and grouping as Practice, while retaining a mastery overview and recently saved videos. The primary action follows this priority: **configure a model → start today's practice → analyze pending material → watch on YouTube**.
+Overview retains chapters, key quotes and their Save / Copy actions. Account settings remain separate from Web login. Expired sessions offer explicit sign-in; reconnecting the same account preserves queued moments and the original explanation selection. A stale extension connection asks you to reload the YouTube tab.
 
-| Group | What it contains | Practice order |
+| Overview | Account settings | Explanation recovery |
+| :---: | :---: | :---: |
+| [![Extension overview](docs/assets/readme/extension-overview-current.png)](docs/assets/readme/extension-overview-current.png) | [![Extension account settings](docs/assets/readme/extension-settings-current.png)](docs/assets/readme/extension-settings-current.png) | [![Explanation session recovery](docs/assets/readme/extension-explanation-recovery-current.png)](docs/assets/readme/extension-explanation-recovery-current.png) |
+
+</details>
+
+### 2. Choose what to learn, then understand how to use it
+
+AI suggests useful spans for supported saves. The learner can remove or adjust suggestions, mark other words in the original text, then select **Analyze**. Saved highlights remain visible on unselected sentences.
+
+[![Saved workspace: source sentences on the left and numbered learning cards on the right](docs/assets/readme/saved-workspace-current.png)](docs/assets/readme/saved-workspace-current.png)
+
+The navigation stays fixed. First scroll the source information away; the learning workspace then fills the right side of the screen, with independent sentence and card scrolling. Scroll back up at a column’s start to return to the video information.
+
+<p align="center"><a href="docs/assets/readme/learning-card-current.png"><img src="docs/assets/readme/learning-card-current.png" width="740" alt="Complete learning card for 挺靠谱: meaning, use conditions, comparison, examples and usage labels"></a></p>
+
+*The example card and scenario illustrate the interface; they are not a live model evaluation.*
+
+| Card content | The learner’s question |
+| --- | --- |
+| **Meaning here / Use it when** | What does it mean here, and when would I choose it? |
+| **Compared with / Examples** | How does it differ from familiar wording? How does it work in a sentence? |
+| **More** | How does it fit? Who can I say it to? Is there a real usage pitfall? |
+| **Used to / Good for** | What intention and setting should later practice use? |
+
+<details>
+<summary>See the learning card with More expanded</summary>
+
+The same **挺靠谱** fixture shows sentence placement, tone and the caution that confidence is not a guarantee.
+
+<p align="center"><a href="docs/assets/readme/learning-card-more-current.png"><img src="docs/assets/readme/learning-card-more-current.png" width="740" alt="Current learning card with How it fits, Tone and who, and Watch out expanded"></a></p>
+
+</details>
+
+### 3. Write a response before reading feedback
+
+For 挺靠谱, a new task asks the learner to respond to a friend’s recommendation of a mechanic. The learner writes their own Chinese response, then receives separate scores and explanations for **meaning, naturalness and contextual fit**.
+
+<p align="center"><a href="docs/assets/readme/practice-current.png"><img src="docs/assets/readme/practice-current.png" width="620" alt="Current single-expression practice: mechanic scenario, usage support and own-response workspace"></a></p>
+
+*An illustrative first-answer result, rendered by the current feedback component:*
+
+[![Accuracy, Naturalness and Context fit, each with a score and explanation](docs/assets/readme/feedback-panels-current.png)](docs/assets/readme/feedback-panels-current.png)
+
+*Fixed demo scores illustrate the layout only; the judgement rules are explained below.*
+
+**Saved holds learning material; Vault holds expressions with qualifying use.** Improving the same answer remains useful practice, but entering Vault requires a qualifying first response in a new round. Opening a single card’s practice preserves its source return path and does not add formal-session controls.
+
+### 4. Come back to use it again
+
+Today’s session prioritises **Reviews → Second tries → New expressions**. Reviews start with the target expression hidden and introduce another situation.
+
+| Evidence recorded | Mastery | Next review after success |
 | --- | --- | --- |
-| **Reviews** | Expressions in Vault that are due for reuse in a new scenario. | First |
-| **Second tries** | Expressions that have not entered Vault and are due for another attempt. | Second |
-| **New expressions** | Analyzed expressions suitable for practice that have not yet received a response. | Last |
+| Qualifying first response | `tried` | 1 day |
+| Independent success in a due review | `reused` | 7 days |
+| Further qualifying use across 2+ contexts and 2+ UTC dates, including due practice | `owned` | 30 days |
 
-Click **Start** to work through today's session, or open an item individually. Sessions support Next / Finish / Exit, recovery after refresh, and a results summary. Each step forward reloads the current queue. There is no daily limit on new expressions or total session items. The new-expression list initially shows 10 items; use **Show all** to expand it. Estimated time is 2 minutes per item.
+These are software evidence states and fixed scheduling rules. Failed or example-assisted reviews return after one day without advancing mastery.
 
-| Home · Today's counts and next step | Practice · All three queues |
+<details>
+<summary>See the current practice queue</summary>
+
+<p align="center"><a href="docs/assets/readme/today-practice-current.png"><img src="docs/assets/readme/today-practice-current.png" width="620" alt="Complete Today practice page with Reviews, Second tries and New expressions"></a></p>
+
+| Near transfer | Far transfer |
 | :---: | :---: |
-| [![Home: two Reviews, one Second try, and three New expressions, plus mastery and recent videos; the demo account has not yet configured a model](docs/assets/readme/home.png)](docs/assets/readme/home.png) | [![Today's practice: Reviews, Second tries, and New expressions, with six items and an estimated twelve minutes](docs/assets/readme/today-practice.png)](docs/assets/readme/today-practice.png) |
+| Keep the main intention and setting; change the topic. | Change to another suitable intention or setting; otherwise change topic and relationship. |
 
-### 5. Due reviews: recall the hidden expression in a new scenario
+`tried` uses near transfer, `reused` uses far transfer, and `owned` alternates. The two review types follow the same evidence rules.
 
-Review tasks use the learning card's intent and settings while avoiding scenarios already used:
+</details>
 
-- **Near transfer**: retain the main communicative intent and preferred setting to test reuse in a similar new scenario.
-- **Far transfer**: prioritize a secondary intent or another suitable setting. When neither is available, change the topic and conversation partner. `tried` uses near transfer, `reused` uses far transfer, and `owned` alternates between them.
-- **Recall before seeking help**: the target Chinese expression is hidden by default. Show the expression reveals it without counting as example assistance. Show examples records assistance, so that review does not advance mastery.
-- **Change the task before submitting**: each review allows one successful scenario change. A failed change preserves the original task and the remaining allowance. Previously prepared tasks are reused directly.
-- **Formal results and revisions are separate**: the first submission determines the review's formal record, mastery change, and next schedule. You can revise afterward and receive feedback, but revisions do not overwrite the formal response or change mastery or scheduling again.
+*Current Web screenshots render the real presentation components with isolated illustrative records. No personal account data or live model scores are used. Historical YouTube-extension captures are labelled in the [screenshot sources](docs/assets/readme/SCREENSHOTS.md).*
 
-| Near transfer · Independent recall in a similar setting | Far transfer · A different setting |
+## AI design
+
+**The learner chooses the expression. AI explains, generates and evaluates. Application rules control learning state.**
+
+| Stage | Input → output | Design constraint |
+| --- | --- | --- |
+| **Suggest** | Saved target lines + context → 0–2 useful spans | Select only from target lines; prefer reusable language; allow no suggestion. |
+| **Explain** | Confirmed spans + original context → learning cards | Keep the selected expression intact; explain its meaning here, tone and use. |
+| **Generate a task** | Meaning + intention + setting + past situations → scenario, interlocutor and reply task | Change the topic; avoid repeated situations and target wording in the task. Card examples are excluded from generation input. |
+| **Judge** | Target meaning + task + relationship + response → scores, reasons and optional minimal revision | Evaluate dimensions independently; ground deductions in a specific defect. |
+
+### LLM as Judge: three separate questions
+
+| Dimension | What it checks | Why it is separate |
+| --- | --- | --- |
+| **Accuracy** | Target meaning and semantic relations | Fluent Chinese can still reverse the intended meaning. |
+| **Naturalness** | Wording, collocations and sentence construction | Correct meaning can still sound awkward. |
+| **Context fit** | Communicative purpose, audience and setting | A correct sentence can still fail to answer the task. |
+
+```mermaid
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"system-ui, sans-serif","primaryColor":"#E8F5FF","primaryTextColor":"#27313F","primaryBorderColor":"#9CCFF3","lineColor":"#8299AD","secondaryColor":"#FFF0E4","tertiaryColor":"#FFF7CF"}}}%%
+flowchart LR
+    A["LLM<br/>Three scores + reasons"] --> B{"Valid output<br/>and every score ≥ 3?"}
+    B -->|Yes| C["Check round + assistance<br/>Apply evidence rules"]
+    B -->|No| D["No advancement<br/>Preserve task / response"]
+    classDef action fill:#FF803D,stroke:#EB6F29,color:#362618,stroke-width:2px
+    classDef learn fill:#E8F5FF,stroke:#8DC9F2,color:#27313F,stroke-width:1.5px
+    classDef evidence fill:#FFF7CF,stroke:#E9CA64,color:#64501D,stroke-width:1.5px
+    linkStyle default stroke:#8299AD,stroke-width:2px
+    class A learn
+    class B evidence
+    class C action
+    class D learn
+```
+
+Passing scores alone do not establish independent use. Viewing examples records assistance; switching to English, reading usage notes or revealing a review expression does not. Revisions remain visible without rewriting the round’s formal result.
+
+<details>
+<summary>Scoring anchors and implementation references</summary>
+
+| Score | Accuracy | Naturalness | Context fit |
+| --- | --- | --- | --- |
+| 1 | Target absent or core sense wrong | No determinate message | Off-task or opposite act |
+| 2 | Core semantic relation wrong | Main grammar needs reconstruction | Primary purpose not achieved |
+| 3 | Meaning recoverable, but a relation needs repair | Understandable with clear awkwardness | Primary purpose met, substantial mismatch remains |
+| 4 | Minor semantic imprecision | Minor local wording defect | Slight supported tone / register mismatch |
+| 5 | No semantic correction needed | No language correction needed | Task fulfilled appropriately |
+
+Every score below 5 needs a concrete reason; a short, simple response can earn 5. These anchors guide the model; schema validation checks output structure, not the correctness of its judgement.
+
+[Expression suggestions](src/server/ai/prompts/highlight-expressions.v1.ts) · [Learning cards](src/server/ai/prompts/analyze-saved-item.v3.ts) · [Task generation](src/server/ai/prompts/activate.v2.ts) · [Judge input](src/server/ai/prompts/evaluate.v2.ts) · [Full rubric](src/server/ai/prompts/evaluate.v1.ts)
+
+</details>
+
+## Product decisions
+
+| Decision | Reason |
+| --- | --- |
+| **Separate watching from deliberate practice** | Preserve the existing viewing activity; let the learner choose when to study. |
+| **Let learners edit AI suggestions** | Reduce discovery effort while keeping the learning choice with the user. |
+| **Separate revision from independent reuse** | Distinguish improving one answer from using the expression in another situation. |
+| **Keep state and retry when generation fails** | Generic scenes can miss an expression’s meaning or tone. Preserve the task or response instead of substituting an unsuitable template. |
+
+**My role:** product definition and learning-flow design, using AI to assist software implementation and iteration. The decisions above translate the product goal into selection controls, generation constraints and explicit evidence rules. Parts of the extension adapt YouTube Digest, with attribution retained below.
+
+## Architecture
+
+```mermaid
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"system-ui, sans-serif","primaryColor":"#E8F5FF","primaryTextColor":"#27313F","primaryBorderColor":"#9CCFF3","lineColor":"#8299AD","secondaryColor":"#FFF0E4","tertiaryColor":"#FFF7CF"}}}%%
+flowchart TD
+    X["Chrome extension · MV3"] --> W["Next.js / React / TypeScript · Web + API"]
+    W --> DB[("Supabase · Auth / PostgreSQL / RLS")]
+    W --> Q["PostgreSQL job queue + Node worker"]
+    Q --> S["Supadata subtitles / OpenAI-compatible model"]
+    classDef action fill:#FF803D,stroke:#EB6F29,color:#362618,stroke-width:2px
+    classDef learn fill:#E8F5FF,stroke:#8DC9F2,color:#27313F,stroke-width:1.5px
+    classDef evidence fill:#FFF7CF,stroke:#E9CA64,color:#64501D,stroke-width:1.5px
+    linkStyle default stroke:#8299AD,stroke-width:2px
+    class X action
+    class W,Q learn
+    class DB,S evidence
+```
+
+The side panel supports capture while watching. Web/API handles practice and state transitions. Auth and row-level security separate users; the durable queue retains slow work and retries. **Zod validates structured results; the server controls qualifying attempts, mastery and review dates.**
+
+## Delivery and evidence
+
+Implemented: expression selection and cards, practice rounds, daily sessions, near/far reviews, and existing Vault / Progress views. Current scope uses English support, typed Chinese responses and YouTube videos with native Simplified Chinese subtitles. The confirmed desktop redesign includes Home, Saved, Practice, feedback, Vault and Progress; voice practice remains outside scope.
+
+| Expression evidence | Learning progress |
 | :---: | :---: |
-| [![Near-transfer review: the expression is hidden while the learner expresses approval in a conversation with a friend, with options to reveal the expression and change the scenario](docs/assets/readme/review-near.png)](docs/assets/readme/review-near.png) | [![Far-transfer review: giving advice in a work or study setting, with usage hints and the English scenario expanded while the target expression stays hidden](docs/assets/readme/review-far.png)](docs/assets/readme/review-far.png) |
+| [![Current Vault source and attempt history](docs/assets/readme/vault-current.png)](docs/assets/readme/vault-current.png) | [![Current Progress evidence metrics](docs/assets/readme/progress-current.png)](docs/assets/readme/progress-current.png) |
 
-Both first practice and reviews support failure recovery: task-generation failures show **Try again** and preserve state; scoring failures preserve the response. Production does not fall back to generic templates or treat failed output as completed practice.
+Recorded acceptance on **2 Nov 2026**: 1,833 application tests, 1,188 SQL assertions, 15 concurrency scenarios, 180 extension tests and 5 production browser workflows. Separately, 20 live-model review tasks passed individual human review. These are version-specific engineering and content checks, not measured learner improvement.
 
-### 6. Vault, Progress, and material management
+Extension refresh on **23 Nov 2026**: 204 extension tests and three isolated browser workflows passed, including reconnecting and retrying the same explanation. [Design and recovery verification](docs/engineering/2026-11-23-extension-ui-and-recovery.md).
 
-**Vault** stores each expression's source, current mastery status, and practice history, with search. **Progress** summarizes formal responses, completed reviews, independent reuse, and the mastery distribution. `tried → reused → owned` advances through valid independent responses and evidence of reuse across dates and scenarios. Reviews follow the existing 1 / 7 / 30-day interval rules.
-
-Deletion actions manage material and learning records separately. Confirmation dialogs explain the impact:
-
-| Action | Result |
-| --- | --- |
-| **Delete a Saved learning card** | Hide the card from Saved; retain the original sentence, Vault entry, and practice history. |
-| **Delete a Saved passage** | Remove the item from Saved; retain practice history, mastery, and reviews. |
-| **Delete a Saved video source** | Delete saved passages and source content. Vault entries, responses, mastery, and reviews for practiced expressions remain, but source links, timestamps, and original-text evidence are removed. |
-| **Delete a Vault expression** | Remove it from Vault and cancel future reviews; retain past practice history and Saved sources. Completed reviews remain viewable without new revision actions. |
-
-Legacy records retain their original task and response versions. An explicit maintenance tool can fill in missing updated learning cards from the original source, after which new tasks use the updated path. The upgrade does not rewrite old tasks, responses, mastery, or schedules. See the [legacy record upgrade plan](docs/superpowers/specs/2026-11-01-legacy-learning-card-upgrade-design.md) for operational constraints and acceptance details.
-
-## Tech stack
-
-| Technology | Role |
-| --- | --- |
-| **Next.js 16 + React 19 + TypeScript** | Web pages, server APIs, and shared types. |
-| **Chrome Extension · Manifest V3** | YouTube side panel, capture while watching, extension sessions, and pending sync queue. |
-| **Supabase · PostgreSQL / Auth / RLS** | Accounts, sources, learning cards, responses, reviews, and user isolation; transactional constraints protect formal learning records. |
-| **Durable PostgreSQL job queue + Node.js worker** | Background subtitle and model requests, with persisted state, retries, and results for recovery after interruptions. |
-| **Supadata + OpenAI-compatible gateway + Zod** | Subtitle retrieval, configurable model services, and structured output validation. |
-| **Vitest + Playwright + SQL tests** | Business rules, API contracts, integration, permissions, actual concurrency, and browser workflows. |
-
-Models handle translation, overviews, explanations, learning cards, tasks, and feedback. Application logic handles source validation, independence checks, idempotent submissions, mastery, and scheduling. **Model scores do not directly overwrite learning state.**
+[Engineering acceptance](https://github.com/LLLJJJcon/popcorn/blob/main/docs/engineering/group-4-main-integration-acceptance.md) · [Human review of generated tasks](https://github.com/LLLJJJcon/popcorn/blob/main/docs/engineering/prompt-runs/2026-11-01-transfer-scenario-v1-review-set.md)
 
 ## Run locally
 
-### One-time setup
-
-Requires Node.js 24.5+, pnpm 11.19.0, Docker, and Chrome 116+.
+Requires **Node.js 24.5+, pnpm 11.19.0, Docker and Chrome 116+**. Complete the one-time database, account, model and extension setup in the [English self-hosting guide](docs/operations/local-self-host.md) or [中文使用指南](docs/operations/user-guide.zh-CN.md).
 
 ```bash
 git clone https://github.com/LLLJJJcon/popcorn.git
 cd popcorn
 pnpm install --frozen-lockfile
-```
-
-Then follow the [English self-hosting guide](docs/operations/local-self-host.md) or the [Chinese user guide](docs/operations/user-guide.zh-CN.md) to complete the one-time configuration:
-
-1. Start local Supabase, copy `.env.example` to `.env.local`, and fill in the local configuration and Supadata key. Get the key from the [Supadata dashboard](https://dash.supadata.ai/).
-2. Follow the guide to initialize the database, create a local account, and generate and load the unpacked extension.
-3. In the signed-in web settings, enter the model service name, HTTPS API base URL, model ID, and API key. The URL must use a public HTTPS DNS address; IP addresses, internal hostnames, ports, credentials, query parameters, and fragments are not accepted.
-
-### Daily start and stop
-
-After completing the one-time setup:
-
-```bash
+# After completing the one-time setup:
 pnpm popcorn:start
 pnpm popcorn:stop
 ```
 
-On macOS, you can also double-click `Start Popcorn.command` / `Stop Popcorn.command`. See the guides above for manual startup and troubleshooting. **`pnpm db:reset` erases local data and is not part of daily startup or upgrades of existing data.** Back up existing deployments before updating, and follow the migration and upgrade plans.
+Use your own OpenAI-compatible model service. Keep keys in the documented local configuration / signed-in settings. **`pnpm db:reset` erases local data; it is not a daily startup or upgrade command.**
 
-Enter model API keys only in the signed-in web settings. Do not commit `.env.local`, Supadata or model keys, passwords, or tokens to Git, or paste them into chats.
-
-Related documentation: [Extension installation](docs/operations/extension-install.md) · [Job and save recovery](docs/operations/job-recovery.md) · [Account reset](docs/operations/account-reset.md)
-
-## Validation and boundaries
-
-Phase 1 groups 1–4 have been delivered: **expression marking and learning cards, first practice in rounds, today's session and Home, and updated due reviews**, along with legacy record upgrades and compatibility handling for material removal. Phase 2 extension return flows and the redesigned Vault / Progress are outside the delivered scope.
-
-As of 2026-11-02, independent acceptance records include 1,833 application tests, 1,188 SQL assertions, 15 actual concurrency scenarios, 180 extension tests, and 5 browser workflows against a production build. A separate set of 20 updated review tasks from a live model passed individual human review. Fixed-data tests and live-model reviews are documented separately in the [final integration acceptance](docs/engineering/group-4-main-integration-acceptance.md), [live task review](docs/engineering/prompt-runs/2026-11-01-transfer-scenario-v1-review-set.md), and [execution ledger](docs/engineering/execution-ledger.md). These results apply to the recorded versions; later commits should rerun the relevant checks.
-
-```bash
-pnpm verify          # Lint, types, application tests, provenance checks, and production build
-pnpm test:extension  # Extension tests
-pnpm db:test         # SQL tests; first confirm an isolated test database is connected
-pnpm test:e2e        # Browser tests; prepare an isolated environment per the test configuration
-```
-
-The current focus is YouTube videos with native Simplified Chinese subtitles, with English UI support for learning Chinese. Speaking practice, proactive notifications, and gamification are not implemented. Engineering acceptance verifies functionality and reliability; long-term learning outcomes still require user research.
-
-The earlier [product overview and agent handoff (Chinese)](docs/product/Popcorn产品完整说明与Agent交接.md) retains historical design and code navigation. For practice entry points, rounds, and candidate analysis rules, the current README, code, and Phase 1 acceptance records take precedence.
+[Extension installation](docs/operations/extension-install.md) · [Save / job recovery](docs/operations/job-recovery.md) · [Account reset](docs/operations/account-reset.md) · [Legacy record upgrades](https://github.com/LLLJJJcon/popcorn/blob/main/docs/superpowers/specs/2026-11-01-legacy-learning-card-upgrade-design.md)
 
 ## License and acknowledgments
 
-This project is licensed under the [MIT License](LICENSE). Parts of the extension are based on [YouTube Digest](https://github.com/zarazhangrui/youtube-digest), with the original attribution and license retained. See the [upstream record](extension/UPSTREAM.md) and [third-party notices](THIRD_PARTY_NOTICES.md) for the scope of reuse.
+[MIT License](LICENSE). Parts of the extension are based on [YouTube Digest](https://github.com/zarazhangrui/youtube-digest); see the [upstream record](extension/UPSTREAM.md) and [third-party notices](THIRD_PARTY_NOTICES.md).

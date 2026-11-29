@@ -759,6 +759,7 @@ chrome.tabs.onActivated.addListener(async ({ tabId, windowId }) => {
 });
 
 function saveSuccessLabel(result) {
+  if (result?.code === "SYNC_REJECTED") return "Not synced";
   if (result?.code === "AUTH_REQUIRED" && result?.pending) {
     return "Saved locally; sign in to retry";
   }
@@ -772,6 +773,7 @@ const SAVE_STATUS_COPY = Object.freeze({
   "sign-in-required": "Saved locally. Your save stays queued; sign in to retry.",
   organizing: "Saved to Popcorn. Organizing your learning material…",
   "save-failed": "This save was not completed. Try again when Popcorn is ready.",
+  rejected: "Saved locally, but Popcorn could not accept this save yet. It stays queued and will sync once the extension and Popcorn are up to date.",
   unsupported: "Popcorn works only with the YouTube video you are currently watching.",
 });
 
@@ -817,7 +819,7 @@ function createSaveStatusPresenter(doc, appUrl = "") {
     retryAction = typeof retry === "function" ? retry : null;
 
     if (raw) {
-      const showsRawText = state === "retrying" && Boolean(rawText);
+      const showsRawText = ["retrying", "rejected"].includes(state) && Boolean(rawText);
       raw.hidden = !showsRawText;
       raw.textContent = showsRawText ? rawText : "";
     }
@@ -849,6 +851,7 @@ function createSaveStatusPresenter(doc, appUrl = "") {
 }
 
 function saveStateForResult(result) {
+  if (result?.code === "SYNC_REJECTED") return "rejected";
   if (result?.code === "AUTH_REQUIRED" && result?.pending) {
     return "sign-in-required";
   }
@@ -892,9 +895,9 @@ async function saveWithFeedback({
   let succeeded = false;
   try {
     const result = await save(input);
-    succeeded = true;
     const state = saveStateForResult(result);
-    button.textContent = persistentSuccess ? "Saved" : saveSuccessLabel(result);
+    succeeded = state !== "rejected";
+    button.textContent = persistentSuccess && succeeded ? "Saved" : saveSuccessLabel(result);
     presenter.show({
       state,
       rawText: savedRawText(input),
@@ -938,7 +941,11 @@ async function saveWithButton(
     idleLabel,
     save: async (savedInput) => {
       const result = await saveController.save(savedInput);
-      if (result?.success === true && typeof onSuccess === "function") {
+      if (
+        result?.success === true &&
+        result?.code !== "SYNC_REJECTED" &&
+        typeof onSuccess === "function"
+      ) {
         await onSuccess(savedInput, result);
       }
       return result;
@@ -997,9 +1004,15 @@ function setupEventListeners() {
       startDigest(currentVideoId, currentVideoUrl);
     }
   });
+  document.getElementById("errorRecoveryBtn")?.addEventListener("click", () => {
+    void chrome.runtime.sendMessage({ action: "openOptions", separateWindow: true }).catch(() => {});
+  });
 
   document.getElementById("settingsBtn")?.addEventListener("click", () => {
     chrome.runtime.sendMessage({ action: "openPopcorn" });
+  });
+  document.getElementById("extensionSettingsBtn")?.addEventListener("click", () => {
+    chrome.runtime.sendMessage({ action: "openOptions" });
   });
   document.getElementById("saveVideoBtn")?.addEventListener("click", async (event) => {
     event.preventDefault();
@@ -1282,6 +1295,8 @@ async function startDigest(videoId, videoUrl) {
   if (!transcriptResult.success) {
     const presentation = getTranscriptErrorPresentation(transcriptResult);
     showError(presentation.title, presentation.message);
+    const recovery = document.getElementById("errorRecoveryBtn");
+    if (recovery) recovery.hidden = presentation.recovery !== "sign-in";
     return;
   }
   if (transcriptResult.pending) {
@@ -1543,6 +1558,7 @@ async function saveTranscriptRow(segment, button) {
       recordSavedTranscriptMarker({
         videoId: savedInput.youtubeVideoId,
         segmentId: savedInput.segmentId,
+        rowStartSecond: savedInput.startSeconds,
       });
       updateTranscriptSavedButtons();
     },
@@ -1608,6 +1624,7 @@ function renderTranscript() {
   // Start tracking video playback for auto-scroll
   startPlaybackTracking();
   updateRetryFailedTranslationsButton();
+  void loadSavedTranscriptMarkers(currentVideoId);
 }
 
 function copyTranscript() {
@@ -1653,9 +1670,27 @@ function showError(title, message) {
   document.getElementById("errorTitle").textContent = title;
   document.getElementById("errorMessage").textContent = message;
   document.getElementById("errorBtn").textContent = "Try Again";
+  const recovery = document.getElementById("errorRecoveryBtn");
+  if (recovery) recovery.hidden = true;
 }
 
 function getTranscriptErrorPresentation(result) {
+  if (["AUTH_REQUIRED", "SESSION_EXPIRED"].includes(result?.code)) {
+    return {
+      title: result.code === "AUTH_REQUIRED" ? "Sign in to load subtitles" : "Extension session expired",
+      message: "Sign in to Popcorn in extension settings, then try again. Your saved moments stay on this device.",
+      recovery: "sign-in",
+    };
+  }
+  if (["AUTH_SERVICE_UNAVAILABLE", "AUTH_RESPONSE_INVALID"].includes(result?.code)) {
+    return { title: "Authentication service unavailable", message: "Popcorn authentication is temporarily unavailable. Keep this video open and try again shortly." };
+  }
+  if (["API_ROUTE_UNAVAILABLE", "API_RESPONSE_INVALID"].includes(result?.code)) {
+    return { title: "Popcorn needs restarting", message: "Update or restart the local Popcorn service, reload the extension, then refresh this YouTube tab." };
+  }
+  if (["PROVIDER_RATE_LIMITED", "PROVIDER_UNAVAILABLE"].includes(result?.code)) {
+    return { title: "Subtitle service unavailable", message: "The subtitle service is temporarily unavailable. Wait a moment and try again." };
+  }
   if (result?.code === "LOCAL_SERVICE_UNAVAILABLE") {
     return {
       title: "Popcorn service unavailable",
@@ -1685,6 +1720,8 @@ function getTranscriptErrorPresentation(result) {
 // ============================================================
 
 function switchTab(tabName) {
+  const selectionTools = document.getElementById("explainTooltip");
+  if (selectionTools) selectionTools.style.display = "none";
   document.querySelectorAll(".tab").forEach((tab) => {
     tab.classList.toggle("active", tab.dataset.tab === tabName);
   });
@@ -2109,7 +2146,7 @@ function setupExplainFeature() {
   tooltip.id = "explainTooltip";
   tooltip.className = "explain-tooltip";
   tooltip.innerHTML = `
-    <button class="explain-btn">💡 Explain</button>
+    <button class="explain-btn" type="button"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6m-5 3h4M8 15a7 7 0 1 1 8 0l-1 3H9z"/></svg> Explain</button>
     <button class="selection-save-btn" type="button">Save</button>
   `;
   tooltip.style.display = "none";
@@ -2132,6 +2169,13 @@ function setupExplainFeature() {
 
   // Listen for text selection
   document.addEventListener("mouseup", (e) => {
+    const panel = transcriptList.closest('.tab-panel');
+    const results = document.getElementById("resultsState");
+    if ((panel && !panel.classList.contains("active")) || results?.style.display === "none") {
+      selectedEvidence = null;
+      tooltip.style.display = "none";
+      return;
+    }
     const selection = window.getSelection();
     const text = selection?.toString().trim() || "";
 
@@ -2150,8 +2194,15 @@ function setupExplainFeature() {
       const rect = range.getBoundingClientRect();
 
       tooltip.style.display = "block";
-      tooltip.style.top = `${rect.bottom + window.scrollY + 8}px`;
-      tooltip.style.left = `${rect.left + rect.width / 2}px`;
+      const bounds = tooltip.getBoundingClientRect();
+      const viewportWidth = window.innerWidth || document.documentElement?.clientWidth || 384;
+      const viewportHeight = window.innerHeight || document.documentElement?.clientHeight || 800;
+      const center = Math.max(8 + bounds.width / 2,
+        Math.min(rect.left + rect.width / 2, viewportWidth - 8 - bounds.width / 2));
+      const top = rect.bottom + bounds.height + 8 <= viewportHeight
+        ? rect.bottom + 8 : Math.max(8, rect.top - bounds.height - 8);
+      tooltip.style.top = `${top + (window.scrollY || 0)}px`;
+      tooltip.style.left = `${center}px`;
     } else {
       selectedEvidence = null;
       tooltip.style.display = "none";
@@ -2304,6 +2355,7 @@ function createExplanationMessage(selectionEvidence, identity, retryId) {
  */
 async function showExplanation(selectionEvidence) {
   const selectedText = selectionEvidence.selectedChinese;
+  const returnFocus = document.activeElement;
   const identity = {
     videoId: currentVideoId,
     snapshotId: currentSnapshotId,
@@ -2314,12 +2366,12 @@ async function showExplanation(selectionEvidence) {
   modal.id = "explainModal";
   modal.className = "explain-modal-overlay";
   modal.innerHTML = `
-    <div class="explain-modal">
+    <div class="explain-modal" role="dialog" aria-modal="true" aria-labelledby="explainTitle">
       <div class="explain-modal-header">
-        <div class="explain-modal-title">Explain</div>
-        <button class="explain-modal-close" id="closeExplain">✕</button>
+        <div class="explain-modal-title" id="explainTitle">Explain</div>
+        <button class="explain-modal-close" id="closeExplain" type="button" aria-label="Close explanation">✕</button>
       </div>
-      <div class="explain-selected-text">"${escapeHtml(selectedText.substring(0, 200))}${selectedText.length > 200 ? "..." : ""}"</div>
+      <div class="explain-selected-text"><span lang="zh-CN">${escapeHtml(selectedText.substring(0, 200))}${selectedText.length > 200 ? "..." : ""}</span><p class="explain-source">Selected from ${formatTimestampSeconds(selectionEvidence.startSeconds)} · Original Chinese</p></div>
       <div class="explain-modal-content" id="explanationContent">
         <div class="explain-loading">
           <div class="loading-bar"></div>
@@ -2338,6 +2390,7 @@ async function showExplanation(selectionEvidence) {
   const close = () => {
     active = false;
     modal.remove();
+    if (returnFocus?.isConnected) returnFocus.focus?.();
   };
 
   // Close handlers
@@ -2347,6 +2400,23 @@ async function showExplanation(selectionEvidence) {
   modal.addEventListener("click", (e) => {
     if (e.target === modal) close();
   });
+  modal.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      close();
+    } else if (event.key === "Tab") {
+      const focusable = [...modal.querySelectorAll('button:not(:disabled), a[href], [tabindex="0"]')];
+      const first = focusable[0], last = focusable.at(-1);
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    }
+  });
+  modal.querySelector("#closeExplain").focus();
 
   const renderReady = (explanation) => {
     if (!isCurrent()) return;
@@ -2357,7 +2427,12 @@ async function showExplanation(selectionEvidence) {
       `Contextual fit: ${explanation.contextualFit}`,
     ].join("\n\n");
     contentDiv.innerHTML = `
-      <div class="explain-text">${escapeHtml(text).replace(/\n\n/g, "</p><p>").replace(/\n/g, "<br>")}</div>
+      <dl class="explain-text">${[
+          ["meaning", "Meaning", explanation.meaning, "M9 18h6m-5 3h4M8 15a7 7 0 1 1 8 0l-1 3H9z"],
+          ["tone", "Tone", explanation.tone, ""],
+          ["function", "Communicative function", explanation.communicativeFunction, "M4 4h16v13H9l-5 4zM8 9h8m-8 4h5"],
+          ["context", "Contextual fit", explanation.contextualFit, "M5 5h14v14H5zM3 12h18M12 3v18"],
+        ].map(([kind, label, value, path]) => `<div class="explain-module ${kind}"><dt>${path ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>` : ""}${label}: </dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>
       <button class="explanation-save-btn" type="button">Save Explanation</button>
     `;
     const saveButton = contentDiv.querySelector(".explanation-save-btn");
@@ -2378,41 +2453,67 @@ async function showExplanation(selectionEvidence) {
     });
   };
 
-  const requestExplanation = async (retryId) => {
+  let explanationJobId;
+  let explanationRetryId;
+  const renderRecovery = (result, { terminal = false } = {}) => {
+    if (!isCurrent()) return;
+    const auth = ["AUTH_REQUIRED", "SESSION_EXPIRED"].includes(result?.code);
+    const unavailable = result?.code === "LOCAL_SERVICE_UNAVAILABLE";
+    const staleContext = /Extension context invalidated|Receiving end does not exist/i.test(result?.error || "");
+    const message = auth
+      ? result.code === "SESSION_EXPIRED"
+        ? "Your extension session expired. Sign in again, then retry this explanation."
+        : "Sign in to Popcorn in extension settings, then retry this explanation."
+      : ["AUTH_SERVICE_UNAVAILABLE", "AUTH_RESPONSE_INVALID"].includes(result?.code)
+        ? "Popcorn authentication is temporarily unavailable. Keep this selection and retry shortly."
+      : ["API_ROUTE_UNAVAILABLE", "API_RESPONSE_INVALID"].includes(result?.code)
+        ? "Popcorn returned an unexpected API response. Update or restart Popcorn and reload the extension."
+        : unavailable
+        ? "The local Popcorn service is unavailable. Start Popcorn, then retry."
+        : staleContext
+          ? "The extension connection changed. Reload this YouTube tab and reopen Popcorn."
+          : result?.pending
+            ? "Explanation is still processing. Retry to check the same request."
+            : terminal
+              ? learningArtifactStatusCopy(result, "Explanation")
+              : "Explanation could not be completed. Retry.";
+    contentDiv.innerHTML = `
+      <div class="${result?.pending ? "explain-loading" : "explain-error"}" role="status">${escapeHtml(message)}</div>
+      ${auth ? '<button class="explanation-sign-in-btn" type="button">Sign in to Popcorn</button>' : ""}
+      ${staleContext ? "" : '<button class="explanation-retry-btn" type="button">Retry</button>'}
+    `;
+    contentDiv.querySelector(".explanation-sign-in-btn")?.addEventListener("click", () => {
+      void chrome.runtime.sendMessage({ action: "openOptions", separateWindow: true }).catch(() => {});
+    });
+    const retryButton = contentDiv.querySelector(".explanation-retry-btn");
+    retryButton?.addEventListener("click", async () => {
+      if (retryInFlight || !isCurrent()) return;
+      retryInFlight = true;
+      retryButton.disabled = true;
+      if (terminal) {
+        explanationRetryId = crypto.randomUUID();
+        explanationJobId = undefined;
+      }
+      modal.querySelector("#closeExplain").focus();
+      contentDiv.innerHTML = '<div class="explain-loading" role="status">Retrying explanation…</div>';
+      try { await requestExplanation(); } finally { retryInFlight = false; }
+    });
+  };
+  const requestExplanation = async () => {
     try {
+      const message = createExplanationMessage(selectionEvidence, identity, explanationRetryId);
+      if (explanationJobId) message.jobId = explanationJobId;
       const result = await sendCloudAction(
-        createExplanationMessage(selectionEvidence, identity, retryId),
+        message,
         undefined,
-        undefined,
+        (jobId) => { explanationJobId = jobId; },
         isCurrent,
       );
       if (!isCurrent() || result.cancelled) return;
-      if (result.success && !result.pending) {
-        renderReady(result.content);
-      } else if (result.pending) {
-        contentDiv.innerHTML = `<div class="explain-loading">${escapeHtml(learningArtifactStatusCopy(result, "Explanation"))}</div>`;
-      } else if (result.terminal === true) {
-        contentDiv.innerHTML = `
-          <div class="explain-error">${escapeHtml(learningArtifactStatusCopy(result, "Explanation"))}</div>
-          <button class="explanation-save-btn explanation-retry-btn" type="button">Retry</button>
-        `;
-        const retryButton = contentDiv.querySelector(".explanation-retry-btn");
-        retryButton.addEventListener("click", async () => {
-          if (retryInFlight || !isCurrent()) return;
-          retryInFlight = true;
-          retryButton.disabled = true;
-          const freshRetryId = crypto.randomUUID();
-          contentDiv.innerHTML = '<div class="explain-loading">Retrying explanation…</div>';
-          await requestExplanation(freshRetryId);
-          retryInFlight = false;
-        });
-      } else {
-        contentDiv.innerHTML = `<div class="explain-error">${escapeHtml(learningArtifactStatusCopy(result, "Explanation"))}</div>`;
-      }
+      if (result.success && !result.pending) renderReady(result.content);
+      else renderRecovery(result, { terminal: result.terminal === true });
     } catch (error) {
-      if (isCurrent()) {
-        contentDiv.innerHTML = `<div class="explain-error">${escapeHtml(learningArtifactStatusCopy(null, "Explanation"))}</div>`;
-      }
+      if (isCurrent()) renderRecovery({ code: error?.code, error: error?.message });
     }
   };
 
@@ -2796,28 +2897,95 @@ function onContentAreaScroll() {
 
 const savedTranscriptMarkers = new Map();
 
+function emptySavedMarkerState() {
+  return { capturedSeconds: new Set(), segmentIds: new Set(), rowStartSeconds: new Set() };
+}
+
 function savedMarkerState(videoId) {
   let state = savedTranscriptMarkers.get(videoId);
   if (!state) {
-    state = { capturedSeconds: new Set(), segmentIds: new Set() };
+    state = emptySavedMarkerState();
     savedTranscriptMarkers.set(videoId, state);
   }
   return state;
 }
 
-function recordSavedTranscriptMarker({ videoId, capturedSecond, segmentId } = {}) {
+function recordSavedTranscriptMarker({
+  videoId,
+  capturedSecond,
+  segmentId,
+  rowStartSecond,
+} = {}) {
   if (!SAVE_VIDEO_ID_PATTERN.test(videoId || "")) return;
   const state = savedMarkerState(videoId);
   if (Number.isInteger(capturedSecond) && capturedSecond >= 0 && capturedSecond <= SAVE_LIMITS.maxSeconds) {
     state.capturedSeconds.add(capturedSecond);
   }
   if (typeof segmentId === "string" && segmentId) state.segmentIds.add(segmentId);
+  if (Number.isFinite(rowStartSecond) && rowStartSecond >= 0 && rowStartSecond <= SAVE_LIMITS.maxSeconds) {
+    state.rowStartSeconds.add(rowStartSecond);
+  }
+}
+
+/**
+ * Restore the Saved labels for a video from Popcorn and this browser's queue,
+ * so they survive closing the panel, reloading YouTube or switching videos.
+ * When Popcorn answered, its list replaces the local one (a moment deleted on
+ * the web is unmarked); when it did not, nothing already shown is removed.
+ */
+function applySavedMarkers(videoId, markers, { replace = false } = {}) {
+  if (!SAVE_VIDEO_ID_PATTERN.test(videoId || "") || markers?.youtubeVideoId !== videoId) return;
+  if (replace) savedTranscriptMarkers.set(videoId, emptySavedMarkerState());
+  for (const segmentId of Array.isArray(markers.segmentIds) ? markers.segmentIds : []) {
+    recordSavedTranscriptMarker({ videoId, segmentId });
+  }
+  for (const rowStartSecond of Array.isArray(markers.rowStartSeconds) ? markers.rowStartSeconds : []) {
+    recordSavedTranscriptMarker({ videoId, rowStartSecond });
+  }
+  for (const capturedSecond of Array.isArray(markers.capturedSeconds) ? markers.capturedSeconds : []) {
+    recordSavedTranscriptMarker({ videoId, capturedSecond });
+  }
+}
+
+let savedMarkerRequest = 0;
+let savedMarkersLoadedFor = null;
+
+// Coming back from the web app (where moments may have been saved or deleted)
+// refreshes the labels without reopening the panel.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  if (!document.querySelector("#transcriptList .transcript-entry")) return;
+  void loadSavedTranscriptMarkers(currentVideoId, { force: true });
+});
+
+async function loadSavedTranscriptMarkers(videoId = currentVideoId, { force = false } = {}) {
+  if (!SAVE_VIDEO_ID_PATTERN.test(videoId || "")) return;
+  // Re-rendering for a transcript mode switch keeps the labels already loaded.
+  if (!force && savedMarkersLoadedFor === videoId) return;
+  savedMarkersLoadedFor = videoId;
+  const request = ++savedMarkerRequest;
+  try {
+    const response = await chrome.runtime.sendMessage({ action: "getSavedMarkers", videoId });
+    if (request !== savedMarkerRequest || videoId !== currentVideoId) return;
+    if (!response?.success) return;
+    applySavedMarkers(videoId, response.markers, { replace: response.serverAvailable === true });
+    updateTranscriptSavedButtons();
+  } catch (_error) {
+    // Labels recorded during this panel session stay as they are.
+  }
 }
 
 function isTranscriptSegmentSaved(segment, index, segments, videoId = currentVideoId) {
   const state = savedTranscriptMarkers.get(videoId);
   if (!state || !segment) return false;
   if (state.segmentIds.has(segment.id)) return true;
+  const segmentStart = Number(segment.start);
+  if (
+    Number.isFinite(segmentStart) &&
+    [...state.rowStartSeconds].some((second) => Math.abs(second - segmentStart) < 0.01)
+  ) {
+    return true;
+  }
   const start = parseInt(segment.start);
   const nextStart = segments[index + 1]
     ? parseInt(segments[index + 1].start)
@@ -3357,6 +3525,9 @@ globalThis.__YTD_TRANSCRIPT_TESTING__ = {
 };
 
 globalThis.__YTD_SAVE_TESTING__ = {
+  applySavedMarkers,
+  isTranscriptSegmentSaved,
+  loadSavedTranscriptMarkers,
   buildVideoSaveInput,
   buildSubtitleRowSaveInput,
   buildSubtitleSelectionSaveInput,
